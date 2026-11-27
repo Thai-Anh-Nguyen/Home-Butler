@@ -1,0 +1,136 @@
+rules_version = '2';
+
+// Access rules for HomeButler. See docs/architecture.md §3 (invariants 3–5).
+//
+// Everything lives under /houses/{houseId}. Cloud Functions use the Admin SDK
+// and bypass these rules; anything with business logic (createHouse,
+// joinHouse, ChoreTask creation, confirmBill) goes through them, so the
+// client is denied those writes here.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function houseDoc(houseId) {
+      return /databases/$(database)/documents/houses/$(houseId);
+    }
+
+    function isMember(houseId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/houses/$(houseId)/members/$(request.auth.uid));
+    }
+
+    function isManager(houseId) {
+      return signedIn() && get(houseDoc(houseId)).data.managerId == request.auth.uid;
+    }
+
+    // The write changes only these fields.
+    function onlyChanges(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function transition(from, to) {
+      return resource.data.status == from && request.resource.data.status == to;
+    }
+
+    match /houses/{houseId} {
+      allow read: if isMember(houseId);
+      // createHouse / joinHouse are callables (one house per member).
+      allow create, delete: if false;
+      // Manager edits house settings; ownership does not move from the client.
+      allow update: if isManager(houseId)
+        && onlyChanges(['name', 'zaloGroupId', 'qrImagePath', 'inviteCode']);
+
+      match /members/{uid} {
+        allow read: if isMember(houseId);
+        allow create: if false;
+        // A member edits their own profile and push tokens, never their role.
+        allow update: if signedIn() && request.auth.uid == uid
+          && onlyChanges(['displayName', 'fcmTokens']);
+        // Manager removes a member, but not themself.
+        allow delete: if isManager(houseId) && uid != request.auth.uid;
+      }
+
+      match /rules/{ruleId} {
+        allow read: if isMember(houseId);
+        // Anyone suggests; only the Manager publishes.
+        allow create: if isMember(houseId)
+          && request.resource.data.authorId == request.auth.uid
+          && (request.resource.data.status == 'suggested'
+              || (request.resource.data.status == 'published' && isManager(houseId)));
+        allow update, delete: if isManager(houseId);
+      }
+
+      match /choreTemplates/{templateId} {
+        allow read: if isMember(houseId);
+        allow write: if isManager(houseId);
+      }
+
+      match /busyWeeks/{busyId} {
+        allow read: if isMember(houseId);
+        allow create: if isMember(houseId)
+          && request.resource.data.memberId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isMember(houseId)
+          && (resource.data.memberId == request.auth.uid || isManager(houseId));
+      }
+
+      match /choreTasks/{taskId} {
+        allow read: if isMember(houseId);
+        // Tasks are created and flagged overdue by scheduled functions.
+        allow create, delete: if false;
+        allow update: if isMember(houseId) && (
+          // Assignee completes (on time or late) with photo proof.
+          (resource.data.assigneeId == request.auth.uid
+            && (transition('todo', 'done') || transition('overdue', 'done'))
+            && request.resource.data.photoUrl is string
+            && onlyChanges(['status', 'photoUrl', 'completedAt']))
+          ||
+          // Another housemate reports a "done" task as not done, with a photo.
+          (resource.data.assigneeId != request.auth.uid
+            && transition('done', 'reported')
+            && request.resource.data.reportedBy == request.auth.uid
+            && request.resource.data.reportPhotoUrl is string
+            && onlyChanges(['status', 'reportedBy', 'reportPhotoUrl', 'reportedAt']))
+        );
+      }
+
+      match /bills/{billId} {
+        allow read: if isMember(houseId);
+        // Only confirmBill writes bills.
+        allow write: if false;
+      }
+
+      match /shares/{shareId} {
+        allow read: if isMember(houseId);
+        allow create, delete: if false;
+        // unpaid -> pending by the share's owner; pending -> paid by the Manager.
+        allow update: if
+          (resource.data.memberId == request.auth.uid && isMember(houseId)
+            && transition('unpaid', 'pending')
+            && onlyChanges(['status', 'paidAt']))
+          ||
+          (isManager(houseId)
+            && transition('pending', 'paid')
+            && onlyChanges(['status', 'acceptedAt']));
+      }
+
+      match /billJobs/{jobId} {
+        allow read: if isManager(houseId);
+        // Manager queues a job; only the n8n worker (Admin SDK) fills it in.
+        allow create: if isManager(houseId)
+          && request.resource.data.status == 'pending'
+          && request.resource.data.imagePath is string
+          && request.resource.data.keys().hasOnly(['status', 'imagePath', 'billType', 'createdAt']);
+        allow update: if false;
+        allow delete: if isManager(houseId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,47 @@
+rules_version = '2';
+
+// Storage paths mirror Firestore: houses/{houseId}/...
+// Membership is checked against Firestore (cross-service rules).
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isMember(houseId) {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/houses/$(houseId)/members/$(request.auth.uid));
+    }
+
+    function isManager(houseId) {
+      return request.auth != null
+        && firestore.get(/databases/(default)/documents/houses/$(houseId)).data.managerId == request.auth.uid;
+    }
+
+    function isImageUnder(mb) {
+      return request.resource.contentType.matches('image/.*')
+        && request.resource.size < mb * 1024 * 1024;
+    }
+
+    // Chore proof and missed-task report photos. Deleted after 7 days by cleanupPhotos.
+    match /houses/{houseId}/proofs/{taskId}/{fileName} {
+      allow read: if isMember(houseId);
+      allow create: if isMember(houseId) && isImageUnder(5);
+      allow update, delete: if false;
+    }
+
+    // Cropped bill screenshots, read by the n8n worker (Admin SDK).
+    match /houses/{houseId}/bills/{jobId}/{fileName} {
+      allow read, delete: if isManager(houseId);
+      allow create: if isManager(houseId) && isImageUnder(5);
+      allow update: if false;
+    }
+
+    // The Manager's payment QR image: the only payment data stored.
+    match /houses/{houseId}/qr/{fileName} {
+      allow read: if isMember(houseId);
+      allow write: if isManager(houseId) && (request.resource == null || isImageUnder(2));
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

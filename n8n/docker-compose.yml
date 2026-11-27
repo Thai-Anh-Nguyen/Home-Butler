@@ -1,0 +1,28 @@
+# Local n8n bill-reader worker (PLAN step 8). Moves to the Google Cloud server later.
+# Run from repo root:  docker compose -f n8n/docker-compose.yml --env-file .env up -d
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.49.7}
+    container_name: homebutler-n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=Asia/Ho_Chi_Minh
+      - TZ=Asia/Ho_Chi_Minh
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - N8N_SECURE_COOKIE=false
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in .env}
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      # Reach the Firebase emulators running on the host.
+      - FIRESTORE_EMULATOR_HOST=host.docker.internal:8080
+      - FIREBASE_STORAGE_EMULATOR_HOST=host.docker.internal:9199
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/home/node/.n8n
+      - ./workflows:/workflows

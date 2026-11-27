@@ -1,0 +1,38 @@
+# Course material, kept out of the project
+Doc/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pem
+service-account*.json
+.runtimeconfig.json
+
+# Flutter
+app/.dart_tool/
+app/build/
+app/.flutter-plugins*
+app/.packages
+app/pubspec.lock.bak
+
+# Node / Functions
+node_modules/
+functions/lib/
+
+# Firebase
+.firebase/
+firebase-debug.log*
+firestore-debug.log
+ui-debug.log
+
+# n8n local data (Docker volume)
+n8n/data/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Emulator snapshots (local test data)
+firebase/emulator-data/
