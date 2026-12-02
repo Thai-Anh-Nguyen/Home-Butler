@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/providers.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
 import 'invite_link.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
@@ -59,16 +61,21 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('HomeButler', style: text.headlineMedium, textAlign: TextAlign.center),
+                    const Center(child: BrandMark()),
+                    const SizedBox(height: 16),
+                    Text('HomeButler', style: text.headlineMedium?.copyWith(fontWeight: FontWeight.w700), textAlign: TextAlign.center),
                     const SizedBox(height: 4),
-                    Text('Chores and bills for your house', style: text.bodyMedium, textAlign: TextAlign.center),
+                    Text('Chores and bills for your house, without the nagging.',
+                        style: text.bodyMedium?.copyWith(color: Palette.muted), textAlign: TextAlign.center),
                     if (pendingInviteCode() != null) ...[
                       const SizedBox(height: 16),
                       Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Text("You've been invited to a house. Create an account to join.",
-                              textAlign: TextAlign.center),
+                        color: Palette.amberSoft,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        child: const ListTile(
+                          leading: Icon(Icons.mail_outline, color: Color(0xFF9A5A0A)),
+                          title: Text("You've been invited to a house"),
+                          subtitle: Text('Create an account to join.'),
                         ),
                       ),
                     ],
@@ -77,7 +84,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+                      decoration: const InputDecoration(labelText: 'Email'),
                       validator: (v) => (v == null || !v.contains('@')) ? 'Enter your email' : null,
                     ),
                     const SizedBox(height: 12),
@@ -85,7 +92,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       controller: _password,
                       obscureText: true,
                       autofillHints: [_creating ? AutofillHints.newPassword : AutofillHints.password],
-                      decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
+                      decoration: const InputDecoration(labelText: 'Password'),
                       validator: (v) => (v == null || v.length < 6) ? 'At least 6 characters' : null,
                       onFieldSubmitted: (_) => _submit(),
                     ),

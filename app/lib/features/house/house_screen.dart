@@ -2,8 +2,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets.dart';
 import 'invite_link.dart';
 
 /// House tab: name, invite link (Manager), members, sign out.
@@ -24,18 +25,27 @@ class HouseScreen extends ConsumerWidget {
       error: (e, _) => Center(child: Text('Could not load the house: $e')),
       data: (h) {
         final isManager = h.managerId == uid;
-        return ListView(
-          padding: const EdgeInsets.all(16),
+        final list = members.value ?? const [];
+        return PhoneColumn(
           children: [
-            Text(h.name, style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 16),
+            PageHeader(title: h.name, subtitle: '${list.length} ${list.length == 1 ? 'person' : 'people'}'),
             if (isManager) _InviteCard(code: h.inviteCode),
-            const SizedBox(height: 16),
-            Text('Members', style: Theme.of(context).textTheme.titleMedium),
-            members.when(
-              loading: () => const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
-              error: (e, _) => Text('Could not load members: $e'),
-              data: (list) => Column(children: [for (final m in list) _MemberTile(member: m, isMe: m.uid == uid)]),
+            const SectionLabel('Housemates'),
+            Card(
+              child: Column(
+                children: [
+                  for (final (i, m) in list.indexed) ...[
+                    if (i > 0) const Divider(indent: 64),
+                    ListTile(
+                      leading: MemberAvatar(name: m.displayName),
+                      title: Text(m.uid == uid ? '${m.displayName} (you)' : m.displayName),
+                      trailing: m.isManager
+                          ? const StatusPill(label: 'Manager', fg: Palette.ink, bg: Palette.inkSoft, icon: Icons.star_rounded)
+                          : null,
+                    ),
+                  ],
+                ],
+              ),
             ),
             const SizedBox(height: 24),
             OutlinedButton.icon(
@@ -56,25 +66,25 @@ class _InviteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final link = inviteLink(code);
+    final text = Theme.of(context).textTheme;
     return Card(
+      color: Palette.inkSoft,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Invite housemates', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            const Text('Share this link in the house Zalo group.'),
+            Text('Invite housemates', style: text.titleMedium),
+            const SizedBox(height: 2),
+            Text('Share the link in the house Zalo group.', style: text.bodyMedium?.copyWith(color: Palette.muted)),
             const SizedBox(height: 12),
-            SelectableText('Code: $code', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            FilledButton.tonalIcon(
+            SelectableText(code, style: text.headlineSmall?.copyWith(letterSpacing: 4, color: Palette.ink)),
+            const SizedBox(height: 12),
+            FilledButton.icon(
               onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: link));
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invite link copied')));
-                }
+                await Clipboard.setData(ClipboardData(text: inviteLink(code)));
+                if (context.mounted) showMessage(context, 'Invite link copied');
               },
               icon: const Icon(Icons.link),
               label: const Text('Copy invite link'),
@@ -82,23 +92,6 @@ class _InviteCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _MemberTile extends StatelessWidget {
-  const _MemberTile({required this.member, required this.isMe});
-  final Member member;
-  final bool isMe;
-
-  @override
-  Widget build(BuildContext context) {
-    final name = member.displayName.isEmpty ? '?' : member.displayName;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(child: Text(name.characters.first.toUpperCase())),
-      title: Text(isMe ? '$name (you)' : name),
-      trailing: member.isManager ? const Chip(label: Text('Manager')) : null,
     );
   }
 }

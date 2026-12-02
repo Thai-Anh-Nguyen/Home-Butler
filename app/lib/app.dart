@@ -8,6 +8,7 @@ import 'features/house/house_screen.dart';
 import 'features/house/onboarding_screen.dart';
 import 'features/house/sign_in_screen.dart';
 import 'features/rules/rules_screen.dart';
+import 'ui/theme.dart';
 
 class HomeButlerApp extends StatelessWidget {
   const HomeButlerApp({super.key});
@@ -17,7 +18,7 @@ class HomeButlerApp extends StatelessWidget {
     return MaterialApp(
       title: 'HomeButler',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF2E5AAC), useMaterial3: true),
+      theme: buildTheme(),
       home: const AuthGate(),
     );
   }
@@ -64,10 +65,11 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.cleaning_services_outlined), label: 'Chores'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: 'Bills'),
-          NavigationDestination(icon: Icon(Icons.rule_outlined), label: 'Rules'),
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'House'),
+          NavigationDestination(
+              icon: Icon(Icons.cleaning_services_outlined), selectedIcon: Icon(Icons.cleaning_services), label: 'Chores'),
+          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Bills'),
+          NavigationDestination(icon: Icon(Icons.gavel_outlined), selectedIcon: Icon(Icons.gavel), label: 'Rules'),
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'House'),
         ],
       ),
     );

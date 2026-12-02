@@ -83,7 +83,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       controller: _name,
                       autofillHints: const [AutofillHints.givenName],
                       decoration: const InputDecoration(
-                          labelText: 'Your name', helperText: 'What housemates see', border: OutlineInputBorder()),
+                          labelText: 'Your name', helperText: 'What housemates see'),
                       validator: (v) => _required(v, 'your name'),
                     ),
                     const SizedBox(height: 12),
@@ -92,14 +92,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         controller: _code,
                         textCapitalization: TextCapitalization.characters,
                         decoration: const InputDecoration(
-                            labelText: 'Invite code', helperText: 'From the invite link the Manager shared', border: OutlineInputBorder()),
+                            labelText: 'Invite code', helperText: 'From the invite link the Manager shared'),
                         validator: (v) => _required(v, 'the invite code'),
                       )
                     else
                       TextFormField(
                         controller: _houseName,
                         decoration: const InputDecoration(
-                            labelText: 'House name', helperText: "You'll be the Manager", border: OutlineInputBorder()),
+                            labelText: 'House name', helperText: "You'll be the Manager"),
                         validator: (v) => _required(v, 'a house name'),
                       ),
                     if (_error != null) ...[

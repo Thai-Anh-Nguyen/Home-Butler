@@ -23,7 +23,7 @@ class HouseRepository {
           name: d['name'] as String? ?? '',
           managerId: d['managerId'] as String? ?? '',
           inviteCode: d['inviteCode'] as String? ?? '',
-          qrImagePath: d['qrImagePath'] as String?,
+          qrImageUrl: d['qrImageUrl'] as String?,
         );
       });
 

@@ -53,16 +53,16 @@ Entities (Firestore, everything scoped under a house; ids are opaque):
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| **House** | name, zaloGroupId, managerId, qrImagePath | Only stored payment data is the Manager's QR image |
+| **House** | name, zaloGroupId, managerId, inviteCode, qrImageUrl | Only stored payment data is the Manager's QR image (`houses/{id}/qr/…` in Storage) |
 | **Member** | uid, displayName, role (`manager`\|`member`), fcmTokens | Belongs to exactly one house |
 | **User** (`users/{uid}`) | houseId | Index enforcing one house per user; readable only by that user, written only by `createHouse`/`joinHouse` |
 | **Rule** | text, status (`suggested`\|`published`), authorId | Manager publishes |
-| **ChoreTemplate** | name, frequency (e.g. N per week / monthly), rotation order | Data, not code |
+| **ChoreTemplate** | name, schedule (`weekly` on ISO weekdays \| `monthly` on day 1–28), rotation (uids in order), cursor, owed (make-up turns by uid), dueHour (22) | Data, not code. Manager edits name/schedule/rotation; cursor and owed belong to `runDaily` |
 | **BusyWeek** | memberId, week | Rotation skips this member; they owe a make-up turn |
 | **ChoreTask** | templateId, assigneeId, due, status (`todo`\|`done`\|`overdue`\|`reported`), photoUrl, completedAt, reportedBy, reportPhotoUrl | Proof photo deleted after 7 days |
-| **Bill** | month, items[], total, status | Created only by `confirmBill` |
+| **Bill** | month (YYYY-MM), items[], total, status (`open`\|`settled`), createdBy | Created only by `confirmBill`; settled by `onShareUpdated` |
 | **BillItem** | type (rent, electricity, water, building fee, wifi, furniture, parking…), amount, split (`equal`\|`perPerson(memberId)`) | |
-| **Share** | billId, memberId, amount, status (`unpaid`\|`pending`\|`paid`), paidAt, acceptedAt | `pending` = housemate tapped Paid. The Manager's own share is created `paid` |
+| **Share** (`{billId}_{uid}`) | billId, month, memberId, amount, lines[] (label, amount), status (`unpaid`\|`pending`\|`paid`), paidAt, acceptedAt | `pending` = housemate tapped Paid. The Manager's own share is created `paid` |
 | **BillJob** | imagePath, status (`pending`\|`read`\|`failed`), items, total | The queue n8n polls |
 
 **Paths.** Firestore: `houses/{houseId}` with subcollections `members/{uid}`, `rules`, `choreTemplates`, `busyWeeks`, `choreTasks`, `bills`, `shares`, `billJobs`. Storage mirrors it: `houses/{houseId}/proofs/{taskId}/…`, `…/bills/{jobId}/…`, `…/qr/…`. The monthly record is a query over `choreTasks`, not a stored collection.
@@ -98,9 +98,10 @@ Entities (Firestore, everything scoped under a house; ids are opaque):
 | enterAmounts (fallback) | Manager | Replaces a failed/wrong reading |
 | `confirmBill` (callable) | Manager | Validates, splits, saves Bill + Shares, notifies |
 | markPaid / accept | Housemate / Manager | Share status |
-| `runDaily` 08:00 | Scheduler | Assign next member, create ChoreTask, remind |
-| `checkOverdue` hourly | Scheduler | Flag overdue, notify |
-| `cleanupPhotos` daily | Scheduler | Delete proof photos > 7 days |
+| `runDaily` 08:00 (Asia/Ho_Chi_Minh) | Scheduler | For each due template: pick assignee (`rotation`), create ChoreTask `{templateId}_{date}` (idempotent), remind |
+| `runChoresNow` (callable) | Manager | `runDaily` + `checkOverdue` for their house, on demand (mid-day setup; the emulator never fires schedules). Idempotent |
+| `checkOverdue` hourly | Scheduler | `todo` past `due` → `overdue` (in a transaction, so a late "done" wins), notify assignee + group |
+| `cleanupPhotos` 03:00 | Scheduler | Delete proof/report photos of tasks older than 7 days, clear their URLs |
 | `onTaskReported`, `onShareUpdated` | Firestore trigger | Event notifications ("all bills settled") |
 
 ## 5. Structure: who owns what
@@ -108,12 +109,16 @@ Entities (Firestore, everything scoped under a house; ids are opaque):
 **Client (`app/`, Flutter Web, English only)**
 - `lib/features/{chores,bills,rules,house}`: screens + Riverpod providers per feature.
 - `lib/data/`: repositories, the **only** code that imports Firebase SDK. Screens never call Firebase directly.
-- `lib/features/bills/cropper`: crops a bill to the amounts (hides name/address) *before* upload.
+- `lib/ui/`: theme (palette, Be Vietnam Pro) and shared widgets (`PhoneColumn` keeps every screen at phone width, empty states, avatars, status pills, `formatVnd`). No Firebase.
+- `lib/features/bills/cropper` (PLAN step 8): crops a bill to the amounts (hides name/address) *before* upload. Until then the Manager types amounts.
 - Reads via realtime Firestore listeners; writes go through repositories; anything with business rules goes through a Cloud Function.
 
 **Cloud Functions (`functions/`, TypeScript)**
 - `splitter`: pure function (items + rule + members → shares). No I/O. Unit tested. Used by `confirmBill`.
-- `rotation`: pure function (templates, busy weeks, history → next assignee, incl. skip and make-up turn). Unit tested.
+- `rotation`: pure functions: `pickAssignee` (busy members are skipped and owe a make-up turn, which they take first once free) and Vietnam-time date/schedule helpers. Unit tested.
+- `chores/`: `assignDueChores`, `markOverdue`, `cleanupHousePhotos` (shared by the schedules and `runChoresNow`), and the `onTaskReported` trigger.
+- `bills/`: `confirmBill` (validates, calls `splitter`, writes Bill + Shares in one batch) and the `onShareUpdated` trigger (tells the Manager about a payment; settles the bill when every share is paid).
+- `access.ts`: `requireHouse` / `requireManager` for callables.
 - `scheduled/`: `runDaily`, `checkOverdue`, `cleanupPhotos`.
 - `triggers/`: `onTaskReported`, `onShareUpdated`.
 - `notify/`: **the only module that knows about FCM and Zalo.** Every function calls `notify`. Cutting Zalo, if ever needed, is a change inside this module only.

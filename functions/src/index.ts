@@ -4,6 +4,8 @@
  *
  * Layout:
  *   house/      createHouse, joinHouse
+ *   chores/     runDaily, checkOverdue, cleanupPhotos, onTaskReported, runChoresNow
+ *   bills/      confirmBill, onShareUpdated
  *   splitter/   pure bill split
  *   rotation/   pure chore rotation
  *   scheduled/  runDaily, checkOverdue, cleanupPhotos
@@ -18,6 +20,8 @@ initializeApp();
 setGlobalOptions({ region: "asia-southeast1", maxInstances: 5 });
 
 export { createHouse, joinHouse } from "./house";
+export { checkOverdue, cleanupPhotos, onTaskReported, runChoresNow, runDaily } from "./chores";
+export { confirmBill, onShareUpdated } from "./bills";
 
 /** Liveness check. */
 export const health = onRequest((_req, res) => {

@@ -54,7 +54,7 @@ export const createHouse = onCall(async (req) => {
       managerId: uid,
       inviteCode: newInviteCode(),
       zaloGroupId: null,
-      qrImagePath: null,
+      qrImageUrl: null,
       createdAt: FieldValue.serverTimestamp(),
     });
     tx.set(house.collection("members").doc(uid), {

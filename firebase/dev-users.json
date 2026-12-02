@@ -1,8 +1,11 @@
 {
-  "_note": "Emulator-only test accounts for manual checks. They exist only in the local Auth emulator, never in a real project.",
+  "_note": "Emulator-only test accounts for manual checks and the demo seed (npm run seed:demo). They exist only in the local Auth emulator, never in a real project.",
   "password": "homebutler-dev",
+  "inviteCode": "HBDEM726",
   "users": [
-    { "email": "manager@test.local", "name": "Minh", "role": "manager" },
-    { "email": "bob@test.local", "name": "Bob", "role": "member" }
+    { "uid": "thaianh", "email": "thaianh@test.local", "name": "Thai Anh", "role": "manager" },
+    { "uid": "nhat", "email": "nhat@test.local", "name": "Nhat", "role": "member" },
+    { "uid": "phong", "email": "phong@test.local", "name": "Phong", "role": "member" },
+    { "uid": "toi", "email": "toi@test.local", "name": "Toi", "role": "member" }
   ]
 }

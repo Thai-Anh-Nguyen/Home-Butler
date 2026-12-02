@@ -42,6 +42,11 @@ describe("house and members", () => {
     await assertFails(updateDoc(doc(as(env, MANAGER), h()), { managerId: ALICE }));
   });
 
+  it("Manager sets the payment QR link", async () => {
+    await assertSucceeds(updateDoc(doc(as(env, MANAGER), h()), { qrImageUrl: "https://example.test/qr.png" }));
+    await assertFails(updateDoc(doc(as(env, ALICE), h()), { qrImageUrl: "https://example.test/mine.png" }));
+  });
+
   it("members cannot edit house settings", async () => {
     await assertFails(updateDoc(doc(as(env, ALICE), h()), { name: "Mine now" }));
   });
