@@ -52,10 +52,19 @@ describe("house and members", () => {
     await assertFails(updateDoc(doc(as(env, ALICE), h(`/members/${BOB}`)), { displayName: "x" }));
   });
 
-  it("Manager removes members but not themself; members cannot remove", async () => {
+  it("nobody deletes members from the client", async () => {
     await assertFails(deleteDoc(doc(as(env, ALICE), h(`/members/${BOB}`))));
-    await assertFails(deleteDoc(doc(as(env, MANAGER), h(`/members/${MANAGER}`))));
-    await assertSucceeds(deleteDoc(doc(as(env, MANAGER), h(`/members/${BOB}`))));
+    await assertFails(deleteDoc(doc(as(env, MANAGER), h(`/members/${BOB}`))));
+  });
+});
+
+describe("users index", () => {
+  it("a user reads only their own users doc and never writes it", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), `users/${ALICE}`), { houseId: HOUSE }));
+    await assertSucceeds(getDoc(doc(as(env, ALICE), `users/${ALICE}`)));
+    await assertFails(getDoc(doc(as(env, BOB), `users/${ALICE}`)));
+    await assertFails(setDoc(doc(as(env, ALICE), `users/${ALICE}`), { houseId: OTHER_HOUSE }));
   });
 });
 

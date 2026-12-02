@@ -7,6 +7,8 @@ This file is the map: what the parts are, what each owns, and why. Read it befor
 ## 1. Scope
 
 - **Actors:** Housemate; Manager (a Housemate who also manages house, rules, chores, bills, payments).
+- **Sign-in:** email and password (Firebase Auth). Chosen over Google sign-in because OAuth redirects are unreliable inside an iOS Home Screen web app.
+- **Invites:** the Manager shares a link `https://<app>/?invite=CODE` (8 characters, no look-alike letters); the app prefills the code for `joinHouse`.
 - **In:** create/join house, rules (Manager publishes, anyone suggests), chore templates + rotation + busy-week swap, photo proof, report-missed, reminders/overdue alerts, monthly record, bill screenshot → amounts → split → who owes what, Paid/Accept, Manager QR.
 - **Out:** any handling of money; fines or penalties; personal chores; booking cleaners; rule voting; Android; Vietnamese UI; public multi-house release.
 - The design must not assume one house's specific chores or bills: chores and bill types are data, not code.
@@ -53,6 +55,7 @@ Entities (Firestore, everything scoped under a house; ids are opaque):
 |---|---|---|
 | **House** | name, zaloGroupId, managerId, qrImagePath | Only stored payment data is the Manager's QR image |
 | **Member** | uid, displayName, role (`manager`\|`member`), fcmTokens | Belongs to exactly one house |
+| **User** (`users/{uid}`) | houseId | Index enforcing one house per user; readable only by that user, written only by `createHouse`/`joinHouse` |
 | **Rule** | text, status (`suggested`\|`published`), authorId | Manager publishes |
 | **ChoreTemplate** | name, frequency (e.g. N per week / monthly), rotation order | Data, not code |
 | **BusyWeek** | memberId, week | Rotation skips this member; they owe a make-up turn |

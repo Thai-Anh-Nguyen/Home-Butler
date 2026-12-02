@@ -1,20 +1,25 @@
 /**
  * Cloud Functions entry point. Each operation from docs/architecture.md §4
- * is exported here as it is built (PLAN steps 3–6).
+ * is exported here as it is built.
  *
  * Layout:
- *   splitter/   pure bill split (step 5)
- *   rotation/   pure chore rotation (step 3)
+ *   house/      createHouse, joinHouse
+ *   splitter/   pure bill split
+ *   rotation/   pure chore rotation
  *   scheduled/  runDaily, checkOverdue, cleanupPhotos
  *   triggers/   onTaskReported, onShareUpdated
  *   notify/     the only module that talks to FCM or Zalo
  */
-import { onRequest } from "firebase-functions/v2/https";
+import { initializeApp } from "firebase-admin/app";
 import { setGlobalOptions } from "firebase-functions/v2";
+import { onRequest } from "firebase-functions/v2/https";
 
+initializeApp();
 setGlobalOptions({ region: "asia-southeast1", maxInstances: 5 });
 
-/** Liveness check so the Functions emulator has something to load. */
+export { createHouse, joinHouse } from "./house";
+
+/** Liveness check. */
 export const health = onRequest((_req, res) => {
   res.json({ ok: true, service: "homebutler" });
 });

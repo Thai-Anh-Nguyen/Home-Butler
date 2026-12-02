@@ -1,0 +1,8 @@
+{
+  "_note": "Emulator-only test accounts for manual checks. They exist only in the local Auth emulator, never in a real project.",
+  "password": "homebutler-dev",
+  "users": [
+    { "email": "manager@test.local", "name": "Minh", "role": "manager" },
+    { "email": "bob@test.local", "name": "Bob", "role": "member" }
+  ]
+}

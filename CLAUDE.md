@@ -40,6 +40,7 @@ Firebase CLI is a pinned dev dependency (`npx firebase …`), not global. Local 
 - App: `cd app && flutter run -d chrome` (or `-d web-server --web-port 8081`) / `flutter test` / `flutter analyze`. Flutter SDK is at `~/development/flutter/bin` (add to PATH). Talks to the emulators by default; `--dart-define=USE_EMULATORS=false` for a real project.
 
 ## Gotchas
+- `flutter run -d web-server` serves only one browser client; a second tab hangs on load. For multi-user checks, `flutter build web` and serve `app/build/web` statically, using `127.0.0.1` and `localhost` as two origins (separate sign-ins). Emulator test accounts: `firebase/dev-users.json`.
 - Flutter 3.50+: Material is the `material_ui` package. Import `package:material_ui/material_ui.dart`, not `package:flutter/material.dart`.
 - `functions/.npmrc` sets `legacy-peer-deps`; npm 10 crashes on vite's optional peer chain without it. Vitest is pinned to 4.x for the same reason.
 - `.env` is git-ignored; copy `.env.example`. The n8n encryption key in it must not change once n8n has stored credentials.
