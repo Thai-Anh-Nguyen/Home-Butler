@@ -1,188 +1,298 @@
 # HomeButler Architecture
 
-HomeButler is a chore and bill "butler" for student houses. It rotates chores, checks them off with photo proof, nudges people (in-app, push, and the house Zalo group), and turns bill screenshots into a per-person split. **It never moves money.** Housemates pay the Manager with their own bank app; HomeButler only shows the Manager's QR image and tracks Paid / Accept.
+HomeButler is a chore and bill butler for one student house that lives in a Zalo group. **The Zalo bot is the main way people use it**: housemates type short commands like `@Bot butler trash done` or `@Bot butler paid`, and the bot posts bills, reminders and deadline misses. The web app is the dashboard behind it: it is opened from short links in bot messages or from the iPhone Home Screen, and it holds everything that needs a form, a list or a photo.
 
-This file is the map: what the parts are, what each owns, and why. Read it before changing structure. Decisions that were expensive or surprising live in [`adr/`](adr/). The build order is in [PLAN.md](PLAN.md).
+**It never moves money.** Housemates pay the bill's payee (the Manager) with their own bank app; HomeButler shows the QR, tracks who said they paid, and lets the payee accept.
+
+This file is the map: what the parts are, what each owns, and why. Read it before changing structure. Expensive or surprising decisions live in [`adr/`](adr/). The build order is in [PLAN.md](PLAN.md).
 
 ## 1. Scope
 
-- **Actors:** Housemate; Manager (a Housemate who also manages house, rules, chores, bills, payments).
-- **Sign-in:** email and password (Firebase Auth). Chosen over Google sign-in because OAuth redirects are unreliable inside an iOS Home Screen web app.
-- **Invites:** the Manager shares a link `https://<app>/?invite=CODE` (8 characters, no look-alike letters); the app prefills the code for `joinHouse`.
-- **In:** create/join house, rules (Manager publishes, anyone suggests), chore templates + rotation + busy-week swap, photo proof, report-missed, reminders/overdue alerts, monthly record, bill screenshot → amounts → split → who owes what, Paid/Accept, Manager QR.
-- **Out:** any handling of money; fines or penalties; personal chores; booking cleaners; rule voting; Android; Vietnamese UI; public multi-house release.
-- The design must not assume one house's specific chores or bills: chores and bill types are data, not code.
+- **Actors:** Housemate; **Manager**, one per house, a Housemate who also sets up chores, writes rules, posts bills, accepts payments, resolves flags and links Zalo accounts.
+- **Built for one house first** (the owner's), then a demo house for the course. Niche by design: the defaults (bill deadline on the 5th at 4 PM, the bill post format) fit this house. House-specific values are data or settings, never code.
+- **Sign-in:** email and password (Firebase Auth), long-lived sessions. The Manager signs each housemate in once per phone. Chosen over Google sign-in because OAuth redirects are unreliable inside an iOS Home Screen web app and inside Zalo's in-app browser.
+- **Invites:** the Manager shares `https://<app>/?invite=CODE` (8 characters, no look-alikes).
+- **In:** chores (three kinds, §3.2), flags and a 12-month scoreboard, bills with per-item member ticks, optional deadlines, edits with conflict handling, rules with suggestions, the Zalo bot, app push, house settings.
+- **Later:** Gemini reading bill photos (fills the same manual form), Vietnamese bot messages, a housemate posting their own expense (the bill already has a payee), busy-week skips, avatar and password settings.
+- **Out:** handling money; fines or consequences for missed marks (they are counted for fun only); Android-specific work; public multi-house release.
 
 ## 2. Style
 
-Layered client–server with a serverless backend (Firebase BaaS) and event-driven functions. One external worker (n8n) for bill reading.
+Layered client–server on Firebase, with event-driven and scheduled Cloud Functions. Two front doors share one set of operations: the web app (via callables and realtime reads) and the Zalo bot (via a webhook). Neither door contains business rules.
 
 ```mermaid
 flowchart TB
-  subgraph Client["Presentation: Flutter Web PWA (iPhone Home Screen)"]
-    UI["features: chores / bills / rules / house"]
-    REPO["repositories (only place that touches Firebase SDK)"]
-    UI --> REPO
+  subgraph Zalo["Zalo group"]
+    U((Housemates))
+    BOT[Zalo Bot Platform]
   end
-  subgraph Firebase["Backend: Firebase"]
+  subgraph Client["Web app: React + TypeScript PWA"]
+    UI["features: chores / bills / rules / house"]
+    DATA["src/data (only Firebase SDK user)"]
+    UI --> DATA
+  end
+  subgraph Firebase["Firebase"]
     AUTH[Auth]
     FS[(Firestore)]
     ST[(Storage)]
     FCM[Cloud Messaging]
-    FN["Cloud Functions (TypeScript)"]
+    subgraph FN["Cloud Functions (TypeScript)"]
+      CALL["callables"]
+      HOOK["bot webhook: parse → command"]
+      OPS["domain operations: chores / bills / rules / house"]
+      SCHED["schedules + triggers"]
+      NOTIFY["notify (only FCM + Zalo sender)"]
+    end
   end
-  subgraph Worker["Worker + external"]
-    N8N["n8n bill reader (Google Cloud VM)"]
-    GEM[Gemini API]
-    ZALO[Zalo Bot]
-  end
-  REPO --> AUTH & FS & ST
-  REPO -- "callable: confirmBill" --> FN
-  FN <--> FS
-  FN --> NOTIFY["notify module"]
-  NOTIFY --> FCM & ZALO
-  N8N -- "poll BillJobs, write amounts" --> FS
-  N8N --> ST
-  N8N --> GEM
-  FCM -. push .-> Client
+  GEM[Gemini API, later]
+  U -- "@Bot butler …" --> BOT -- webhook --> HOOK
+  DATA --> AUTH & FS & ST
+  DATA -- callable --> CALL
+  CALL & HOOK & SCHED --> OPS
+  OPS <--> FS
+  OPS --> NOTIFY
+  NOTIFY -- "sendMessage / sendPhoto" --> BOT --> U
+  NOTIFY --> FCM -. push .-> Client
+  SCHED -.-> GEM
 ```
 
-## 3. Data model
+## 3. Domain
 
-Entities (Firestore, everything scoped under a house; ids are opaque):
+### 3.1 House and identity
 
-| Entity | Key fields | Notes |
+- One house per user (`users/{uid}.houseId`), one Manager per house.
+- Each member has a short **nickname** used in commands (`Nhat`), set by the Manager.
+- **Zalo identity** (Manager-only, see §6):
+  - The bot knows who wrote a message from the sender's Zalo user id, which Zalo puts in every webhook and housemates cannot change. The Manager links each Zalo id to a member in the app. Nobody else can create, change or remove a link.
+  - When the Manager names someone in a command (`ok @Trương Phong`), Zalo delivers the tag **as text only**, with no account id (tested 2026-12-12). It is matched against that member's nickname and the **mention names** the Manager stored for them, ignoring case and accents. The bot never learns names on its own. An unmatched or ambiguous name gets "Who? Try: ok Phong", and nothing happens.
+  - An unlinked sender gets "I don't know you yet; <Manager name> will link you" and is listed in the app for the Manager to link.
+- **House settings** (Manager): name, QR image, default bill deadline (day **5**, **16:00**), time zone (`Asia/Ho_Chi_Minh`, the only one supported for now), linked Zalo group id.
+
+### 3.2 Chores
+
+A chore has a **keyword** (`trash`, `mop`, `clean`), a member list in order (the **queue**), and one of three kinds:
+
+| Kind | Example | When | Who | Done means |
+|---|---|---|---|---|
+| **On-call** | trash | Whenever needed; no schedule, never overdue | Front of the queue | Whoever did it moves to the back of the queue |
+| **Scheduled rotation** | mop | Weekly on chosen days, or monthly on a day 1–28; due at a set hour | Front of the queue when the task is created | Task done; the doer moves to the back |
+| **Scheduled everyone** | monthly cleaning | Monthly on a day; due at a set hour | All members | One person marks it done for everyone, unticking anyone absent |
+
+**The queue rule** replaces the old cursor and make-up-turn bookkeeping: *the doer goes to the back, everyone else keeps their place.* If Phong covers for Nhat, Nhat stays at the front and owes nothing to anyone, and Phong gets the credit.
+
+- **Nudge:** `trash full` tags whoever is at the front. On-call chores have an optional "remind if nobody has said done in N days" setting, off by default.
+- **Overdue (scheduled rotation):** a task still not done at its due time becomes overdue, and the assignee gets a missed mark. It stays open and can still be done.
+- **Everyone kind:** whoever marks it done unticks anyone who didn't take part, and those people get a missed mark. If nobody marks it by the due time, the bot reminds the group the next morning. Nobody is marked missed automatically.
+- **Proof** photos are optional and deleted after 7 days.
+- **Flags:** any member can flag a "done". The Manager **dismisses** it (the done stands) or **upholds** it (the done is undone, the queue goes back to where it was, and the doer gets a missed mark).
+- **Undo:** the Manager can undo the last done on any chore without a flag, to fix mistakes.
+- **Scoreboard:** per member per month: chores done, chores missed, bills late. Kept 12 months and only displayed; nothing acts on it.
+
+### 3.3 Bills
+
+There is one kind of bill. It has a short per-house number (`/b/7`), a title, a **payee** (always the Manager for now), photos, items, an optional deadline, and one **share** per member.
+
+- **Items:** label, amount, and the **members ticked** for it. The app has an "Everyone" tick that ticks them all.
+- **Split:** each item is divided equally among its ticked members. Leftover đồng go to the payee if ticked, otherwise to the first ticked member in house order. A member's share is the sum of their item parts, with the lines kept for display.
+- **Deadline:** optional, prefilled from house settings.
+  - On the morning of the deadline (09:00), the bot reminds whoever is unpaid.
+  - When the deadline passes, the bot posts "<name> missed the bill deadline, cc <Manager>", and each unpaid member gets a push and a **late mark**.
+  - The bill stays open as usual.
+
+**Share states**
+
+| From | To | By |
 |---|---|---|
-| **House** | name, zaloGroupId, managerId, inviteCode, qrImageUrl | Only stored payment data is the Manager's QR image (`houses/{id}/qr/…` in Storage) |
-| **Member** | uid, displayName, role (`manager`\|`member`), fcmTokens | Belongs to exactly one house |
-| **User** (`users/{uid}`) | houseId | Index enforcing one house per user; readable only by that user, written only by `createHouse`/`joinHouse` |
-| **Rule** | text, status (`suggested`\|`published`), authorId | Manager publishes |
-| **ChoreTemplate** | name, schedule (`weekly` on ISO weekdays \| `monthly` on day 1–28), rotation (uids in order), cursor, owed (make-up turns by uid), dueHour (22) | Data, not code. Manager edits name/schedule/rotation; cursor and owed belong to `runDaily` |
-| **BusyWeek** | memberId, week | Rotation skips this member; they owe a make-up turn |
-| **ChoreTask** | templateId, assigneeId, due, status (`todo`\|`done`\|`overdue`\|`reported`), photoUrl, completedAt, reportedBy, reportPhotoUrl | Proof photo deleted after 7 days |
-| **Bill** | month (YYYY-MM), items[], total, status (`open`\|`settled`), createdBy | Created only by `confirmBill`; settled by `onShareUpdated` |
-| **BillItem** | type (rent, electricity, water, building fee, wifi, furniture, parking…), amount, split (`equal`\|`perPerson(memberId)`) | |
-| **Share** (`{billId}_{uid}`) | billId, month, memberId, amount, lines[] (label, amount), status (`unpaid`\|`pending`\|`paid`), paidAt, acceptedAt | `pending` = housemate tapped Paid. The Manager's own share is created `paid` |
-| **BillJob** | imagePath, status (`pending`\|`read`\|`failed`), items, total | The queue n8n polls |
+| unpaid | pending | The member: app "I've paid" or `@Bot butler paid`, with an optional receipt photo |
+| pending | paid | The payee: app Accept, `ok <name>`, `ok all` |
+| unpaid | paid | The payee, directly (the member forgot to say so) |
+| pending, paid | unpaid | A confirmed edit changed their amount (below) |
 
-**Paths.** Firestore: `houses/{houseId}` with subcollections `members/{uid}`, `rules`, `choreTemplates`, `busyWeeks`, `choreTasks`, `bills`, `shares`, `billJobs`. Storage mirrors it: `houses/{houseId}/proofs/{taskId}/…`, `…/bills/{jobId}/…`, `…/qr/…`. The monthly record is a query over `choreTasks`, not a stored collection.
+- "Late" is a mark on the share, not a state, and it stays after payment.
+- The payee's own share is created paid.
+- The bill is **open** while any share is not paid and **settled** when all are. It returns to open if an edit makes a share unpaid.
 
-**Allowed transitions (client side; everything else is Admin SDK).**
-- ChoreTask: assignee `todo|overdue → done` with photo; another member `done → reported` with photo. Creation and `→ overdue` are functions only.
-- Share: owner `unpaid → pending`; Manager `pending → paid`. Bills and Shares are created only by `confirmBill`.
-- BillJob: Manager creates it `pending` with only the image path; only the worker writes results.
+**Editing and deleting.** An edit re-runs the split and compares each member's old and new amount (`reconcileShares`, a pure, fully tested function):
 
-**Value rules**
-- Money is **integer VND**. No floats, no decimals.
-- Equal split of an indivisible amount: the remainder đồng go to the Manager.
+| Old status | Amount changed? | Result |
+|---|---|---|
+| any | no | Unchanged |
+| unpaid | yes | New amount, still unpaid |
+| pending or paid | yes | **Conflict** |
+| (new to the bill) | yes | Added, unpaid |
+| unpaid, now removed | yes | Share removed |
+| pending or paid, now removed | yes | **Conflict** (needs a refund) |
 
-**Invariants** (enforced in code, tested)
-1. Bill items sum to the bill total.
-2. A Bill's Shares sum exactly to the Bill total.
-3. Only the Manager can Accept a payment or publish a rule.
-4. A member can only read/write data in their own house.
-5. A Share moves `unpaid → pending → paid` only; only the Share's owner sets `pending`.
+- **Without conflicts, the edit saves at once.** With conflicts, nothing is written; the app shows the payee the list ("Nhat paid 2,797,000 → now 2,810,000. Settled outside the app?").
+- **Confirming** saves the edit. Conflicted shares become unpaid at the new amount, or are removed. A history line is kept per reset ("Nhat: reset after edit, was paid 2,797,000"). Each reset member gets their own notice of the old and new amount.
+- **Deleting** is an edit to zero for everyone: immediate if only the payee has paid, otherwise the same confirmation.
+
+**Commands target "the open bill".** If two bills are open, the bot asks "Which one? `paid 7` or `paid 8`".
+
+### 3.4 Rules
+
+- The house rules are a **numbered list** the Manager writes and reorders.
+- Any member can add a **suggestion**, attached to one rule or to "General". Suggestions show beside their rule.
+- The Manager taps **Resolve** after editing the rules, which hides the suggestion. Resolved suggestions are deleted a day later.
+
+### 3.5 Bot commands
+
+Every command starts with `@Bot butler` (the bot only receives messages that mention it). English first, case- and accent-insensitive. Every command gets a one-line reply; the bot never chats back and forth (the free plan has a monthly message quota).
+
+| Command | Who | Effect |
+|---|---|---|
+| `<chore> done` | anyone | On-call: the queue rule. Scheduled: completes the open task. Everyone kind: done for all (unticking absentees is app-only) |
+| `<chore> full` | anyone | Tags whoever's turn it is |
+| `turns` | anyone | Whose turn it is for every chore |
+| `flag <chore>` | anyone | Flags the last done for the Manager |
+| `undo <chore>` | Manager | Undoes the last done |
+| `paid` (optionally with a receipt photo) | member | Their share → pending |
+| `ok <name>` / `ok all` | payee | Accept (from unpaid or pending) |
+| `bill` | anyone | Who still owes on the open bill |
+| `help` | anyone | The list |
+
+An unknown command gets "Try: trash done, paid, turns, help". Resolving flags and unticking absentees stay in the app.
+
+### 3.6 Who hears what
+
+The bot posts group news. App push is the personal ping, since bot messages cannot truly @mention anyone.
+
+| Event | Bot (group) | Push |
+|---|---|---|
+| Bill posted | photos + QR + each amount + deadline + `/b/<no>` link | everyone |
+| `paid` claimed | reply | payee |
+| Deadline morning | reminder listing the unpaid | unpaid members |
+| Deadline missed | "<name> missed…, cc <Manager>" | each late member + Manager |
+| Bill settled | ✅ | none |
+| Edit reset a share | "Bill 7 updated" | each reset member: old → new amount |
+| Scheduled chore assigned | that morning | assignee |
+| Scheduled chore overdue | yes | assignee |
+| `<chore> full` | reply tagging the front of the queue | front of the queue |
+| Flag raised / resolved | yes | Manager / the flagged member |
+
+## 4. Data model
+
+Firestore. Everything is scoped under a house except the two lookup indexes. Ids are opaque unless noted.
+
+| Path | Key fields | Notes |
+|---|---|---|
+| `users/{uid}` | houseId | One house per user; written only by functions |
+| `zaloGroups/{zaloGroupId}` | houseId | Lets the webhook find the house; written only by functions |
+| `houses/{h}` | name, managerId, inviteCode, qrImageUrl, zaloGroupId, settings {billDeadlineDay, billDeadlineTime, timeZone}, nextBillNo | |
+| `…/members/{uid}` | displayName, nickname, role, fcmTokens, zaloUserId, mentionNames[] | Zalo fields are Manager-only, via a callable |
+| `…/zaloUnknown/{zaloUserId}` | displayName, lastSeenAt | Senders waiting to be linked; written only by the webhook |
+| `…/chores/{choreId}` | name, keyword, kind, queue[uid], schedule?, dueHour?, remindAfterDays?, active | The queue is written only by functions |
+| `…/choreTasks/{choreId}_{date}` | choreId, due, assigneeIds[], status (`todo`\|`done`\|`overdue`), doneBy, doneAt, absentIds[] | Scheduled kinds only; idempotent id |
+| `…/choreEvents/{id}` | choreId, taskId?, type (`done`\|`missed`\|`undo`), memberId, by, at, photoUrl?, queueBefore[], flag? {by, at, status (`open`\|`dismissed`\|`upheld`)} | The history; `queueBefore` makes undo exact |
+| `…/scores/{uid}_{YYYY-MM}` | choresDone, choresMissed, billsLate | Written only by functions; older than 12 months deleted |
+| `…/bills/{billId}` | no, title, payeeId, items[] {label, amount, memberIds[]}, total, deadline?, photoPaths[], status (`open`\|`settled`), history[], createdBy | Written only by functions |
+| `…/shares/{billId}_{uid}` | billId, no, memberId, amount, lines[], status, late, receiptUrl?, paidAt, acceptedAt, acceptedBy | Member may set only `unpaid → pending` (+ receipt) |
+| `…/rules/{ruleId}` | order, text, updatedAt | Manager writes |
+| `…/suggestions/{id}` | ruleId \| null, authorId, text, status (`open`\|`resolved`), resolvedAt | Author creates; Manager resolves |
+| `…/billJobs/{id}` (later) | photoPaths, status (`pending`\|`read`\|`failed`), draft | Gemini reading |
+| `botMessages/{zaloMessageId}` | at | De-duplicates webhook retries; deleted after a day |
+
+**Storage:**
+- `houses/{h}/qr/…`: Manager writes, members read.
+- `…/proofs/{choreEventId}/…`: deleted after 7 days.
+- `…/receipts/{shareId}/…`: deleted 7 days after the bill settles.
+- `…/bills/{billId}/…`: kept with the bill; these are the photos posted to the group.
+
+**Value rules and invariants** (enforced in code and rules, tested):
+1. Money is **integer VND**. Items sum to the bill total; shares sum exactly to the total.
+2. Only the payee accepts a payment. Only the Manager publishes rules, resolves flags and suggestions, links Zalo accounts and changes settings.
+3. A member reads and writes only their own house.
+4. Share and task transitions are only those in §3. Everything else is done by functions with the Admin SDK.
+5. A chore's queue always contains exactly its active members, each once.
 6. Proof photos older than 7 days do not exist.
+7. A bot command acts only for a **linked** sender, and only with that member's permissions.
 
-## 4. Operations
+## 5. Operations
 
-| Operation | Caller | Effect |
+Each operation is one function in `functions/src/<domain>/`. Callables and the bot both call it, so a rule is enforced once.
+
+| Operation | From | Effect |
 |---|---|---|
-| `createHouse` / `joinHouse(inviteCode)` (callables) | Manager / Housemate | House + Member docs; enforces one house per member |
-| publish / suggest rule | Manager / Housemate | Rule status |
-| set up chores & rotation | Manager | ChoreTemplates |
-| mark busy week / swap | Housemate | BusyWeek |
-| completeChore(photo) | Housemate | ChoreTask → `done` |
-| reportMissed(taskId, photo) | Housemate | ChoreTask → `reported`, `onTaskReported` |
-| uploadBill(screenshot, billType) | Manager | Cropped image in Storage + BillJob `pending` |
-| enterAmounts (fallback) | Manager | Replaces a failed/wrong reading |
-| `confirmBill` (callable) | Manager | Validates, splits, saves Bill + Shares, notifies |
-| markPaid / accept | Housemate / Manager | Share status |
-| `runDaily` 08:00 (Asia/Ho_Chi_Minh) | Scheduler | For each due template: pick assignee (`rotation`), create ChoreTask `{templateId}_{date}` (idempotent), remind |
-| `runChoresNow` (callable) | Manager | `runDaily` + `checkOverdue` for their house, on demand (mid-day setup; the emulator never fires schedules). Idempotent |
-| `checkOverdue` hourly | Scheduler | `todo` past `due` → `overdue` (in a transaction, so a late "done" wins), notify assignee + group |
-| `cleanupPhotos` 03:00 | Scheduler | Delete proof/report photos of tasks older than 7 days, clear their URLs |
-| `onTaskReported`, `onShareUpdated` | Firestore trigger | Event notifications ("all bills settled") |
+| `createHouse`, `joinHouse` | app | House + member; one house per user |
+| `updateSettings`, `setQr` | app (Manager) | House settings |
+| `linkZalo(uid, zaloUserId, mentionNames)`, `unlinkZalo` | app (Manager) | Member Zalo fields + clears `zaloUnknown` |
+| `saveChore`, `deleteChore` | app (Manager) | Chore definition; queue kept consistent (invariant 5) |
+| `markDone(chore, doer, photo?, absentIds?)` | app, bot | Event + queue rule + task status + score |
+| `nudge(chore)` | app, bot | Notice to the front of the queue |
+| `flag(event)`, `resolveFlag(event, dismiss\|uphold)` | app, bot / app (Manager) | Flag; uphold reverts the queue from `queueBefore` and adds a missed mark |
+| `undoLast(chore)` | app, bot (Manager) | Same revert, no missed mark |
+| `saveBill(billId?, draft, confirmConflicts)` | app (Manager) | Creates, or edits via `reconcileShares`. Returns the conflicts without writing unless confirmed. New bills are posted to the group |
+| `deleteBill(billId, confirmConflicts)` | app (Manager) | Same rule |
+| `markPaid(receipt?)` | app, bot | Share → pending |
+| `acceptPayment(memberId \| all)` | app, bot (payee) | Share → paid; settles the bill when all are paid |
+| `suggestRule`, `resolveSuggestion` | app | Suggestions |
+| `zaloWebhook` (HTTPS) | Zalo | Verify secret header → de-duplicate → group → house → sender → member (or the unknown reply) → parse → operation → reply |
+| `runDaily` 08:00 | schedule | Creates due scheduled tasks; posts assignments; on-call "remind after N days"; everyone-kind reminder for yesterday's unmarked task |
+| `checkDeadlines` hourly | schedule | Chores: overdue + missed marks. Bills: 09:00 reminder on deadline day; late marks + posts at the deadline |
+| `cleanup` 03:00 | schedule | Old proof and receipt photos, resolved suggestions older than a day, scores older than 12 months, old `botMessages` |
+| `runNow` | app (Manager) | Runs the daily and deadline jobs for the house on demand; the emulator never fires schedules |
 
-## 5. Structure: who owns what
+## 6. Security
 
-**Client (`app/`, Flutter Web, English only)**
-- `lib/features/{chores,bills,rules,house}`: screens + Riverpod providers per feature.
-- `lib/data/`: repositories, the **only** code that imports Firebase SDK. Screens never call Firebase directly.
-- `lib/ui/`: theme (palette, Be Vietnam Pro) and shared widgets (`PhoneColumn` keeps every screen at phone width, empty states, avatars, status pills, `formatVnd`). No Firebase.
-- `lib/features/bills/cropper` (PLAN step 8): crops a bill to the amounts (hides name/address) *before* upload. Until then the Manager types amounts.
-- Reads via realtime Firestore listeners; writes go through repositories; anything with business rules goes through a Cloud Function.
+- **Firestore and Storage rules** enforce invariants 2–4: default deny, house-scoped, Manager-only fields, and the allowed client transitions. They are tested in the emulator.
+- **The webhook** accepts only requests carrying Zalo's `X-Bot-Api-Secret-Token` header that matches our secret. Anyone else calling the URL is rejected.
+- **Zalo links are Manager-only end to end:**
+  - Members' `zaloUserId` and `mentionNames` can only be written by the `linkZalo` callable, which checks the caller is the Manager.
+  - The webhook trusts only the Zalo sender id it receives, never a name typed in the message, to decide who is acting.
+  - Names in a command (`ok @Phong`) only *pick a target* for a payee or Manager command, and resolve only against Manager-set names.
+- **Secrets** (Zalo token, webhook secret, Gemini key) live in `.env` locally and in Secret Manager when deployed, never in code.
+
+## 7. Structure: who owns what
+
+**Web app (`app/`, React + TypeScript + Vite, English only)**
+- `src/features/{chores,bills,rules,house}`: screens and hooks per feature.
+- `src/data/`: the **only** code that imports the Firebase SDK. It holds typed repositories and realtime subscriptions.
+- `src/ui/`: tokens (palette, Be Vietnam Pro), shared components, `formatVnd`. Phone-width layout.
+- Routes: `/` today view, `/c/:keyword`, `/b/:no`, `/r`, `/house`. The short paths are the bot's links.
+- PWA: manifest plus a service worker for FCM web push (iOS 16.4+, installed to the Home Screen).
 
 **Cloud Functions (`functions/`, TypeScript)**
-- `splitter`: pure function (items + rule + members → shares). No I/O. Unit tested. Used by `confirmBill`.
-- `rotation`: pure functions: `pickAssignee` (busy members are skipped and owe a make-up turn, which they take first once free) and Vietnam-time date/schedule helpers. Unit tested.
-- `chores/`: `assignDueChores`, `markOverdue`, `cleanupHousePhotos` (shared by the schedules and `runChoresNow`), and the `onTaskReported` trigger.
-- `bills/`: `confirmBill` (validates, calls `splitter`, writes Bill + Shares in one batch) and the `onShareUpdated` trigger (tells the Manager about a payment; settles the bill when every share is paid).
-- `access.ts`: `requireHouse` / `requireManager` for callables.
-- `scheduled/`: `runDaily`, `checkOverdue`, `cleanupPhotos`.
-- `triggers/`: `onTaskReported`, `onShareUpdated`.
-- `notify/`: **the only module that knows about FCM and Zalo.** Every function calls `notify`. Cutting Zalo, if ever needed, is a change inside this module only.
+- Pure, unit-tested modules with no I/O:
+  - `splitter`: items with member ticks → shares.
+  - `reconcile`: old shares + new shares → changes and conflicts.
+  - `queue`: the queue rule, current turn, undo.
+  - `schedule`: Vietnam-time dates, due checks.
+  - `bot/parse`: message text → command.
+- Domain operations (`house/`, `chores/`, `bills/`, `rules/`) hold the business rules and Firestore writes.
+- `bot/`: the webhook. It identifies the sender, parses, calls an operation and replies. It **only receives** from Zalo.
+- `notify/`: **the only module that sends** to Zalo or FCM. It formats the bill post and the replies.
+- `access.ts`: caller checks shared by callables and the bot.
+- `scripts/`: demo seed, and `bot-poll` for local development (§8).
 
-**Firestore/Storage rules (`firebase/`)**: enforce invariants 3–5 and the transitions in §3. Default deny. Tested in the emulator (`firebase/tests/`); Storage rules read Firestore membership.
+**Rules (`firebase/`)**: Firestore and Storage rules, emulator config, rule tests.
 
-**n8n worker (`n8n/`, workflow export as JSON)**: poll `BillJobs` where `status = pending` every minute → download image → Gemini `extractAmounts` → write `{items,total,status=read}` or `status=failed`. It reads numbers only; it never splits, never confirms. Runs on a Google Cloud VM (a laptop works the same since it pulls).
+## 8. Running it
 
-## 6. Key flows
+- **Local:** the Firebase emulators. Zalo cannot reach a laptop, so `npm run bot:poll` long-polls Zalo's `getUpdates` and feeds each message to the same webhook handler. Bot replies go to the real test group.
+- **Deployed:** one Firebase project on the owner's GCP billing account (course credit), with a budget alert. Hosting gives the free `*.web.app` address. `setWebhook` points Zalo at `zaloWebhook`. One deployment holds both the test or demo house and, later, the real house; the bot tells them apart by group id.
 
-### Monthly bill split
-```mermaid
-sequenceDiagram
-  actor M as Manager
-  participant App
-  participant FS as Firestore/Storage
-  participant N as n8n
-  participant G as Gemini
-  participant F as confirmBill
-  actor H as Housemate
-  M->>App: uploadBill(screenshot)
-  App->>App: crop to amounts
-  App->>FS: save image + BillJob(pending)
-  N->>FS: poll pending, download
-  N->>G: extractAmounts
-  alt read
-    N->>FS: BillJob(read, items, total)
-    FS-->>App: realtime
-  else failed
-    N->>FS: BillJob(failed)
-    App-->>M: "type the amounts"
-  end
-  M->>App: confirm amounts + split rule
-  App->>F: confirmBill
-  F->>F: items sum to total? split (pure code)
-  F->>FS: Bill + Shares(unpaid)
-  F->>F: notify("bills ready")
-  H->>App: view share + Manager QR, pays in own bank app
-  H->>App: markPaid → Share(pending)
-  M->>App: accept → Share(paid)
-  FS->>F: onShareUpdated (all paid) → notify("settled")
-```
+## 9. Deliberately avoided
 
-### Chore assign → complete → overdue
-`runDaily` picks the next member (skipping busy ones, who owe a make-up turn), creates a ChoreTask due 22:00, and reminds the assignee. The assignee taps Done and uploads a photo. Another housemate may `reportMissed` with a photo, which triggers a group post. If the due time passes with status `todo`, `checkOverdue` marks it `overdue`, adds it to the monthly record, and posts to Zalo and push. `cleanupPhotos` runs daily.
-
-## 7. Deliberately avoided
-
-- Handling money, fines, or penalties (housemates rejected them; adoption depends on visibility, not punishment).
-- AI doing arithmetic: it only reads numbers; the Manager confirms every figure.
-- Storing the full bill image details: crop first, because the free Gemini tier may train on uploads.
-- Hard-coding one house's chores or bill types.
+- Handling money, or attaching consequences to missed marks.
+- AI doing arithmetic: Gemini (later) only fills the draft form, and the Manager confirms every amount.
+- A command menu or autocomplete: Zalo bots have none. Zalo's own @ list helps with names.
+- Learning identities from display names: links come only from the Manager.
+- A separate bot server or workflow tool: the bot is one Cloud Function next to the operations it calls.
+- Hard-coding one house's chores, bill items or members.
 - Direct Firebase calls from UI code.
 
-## 8. Known external limits
+## 10. Known external limits
 
-- Zalo Bot group posting is limited/beta. If it fails, `notify` degrades to push only (or DMs).
+- Zalo bot groups are "Beta". The test group works: the bot joins, posts text and photos unprompted, and receives mentions. Bots cannot fetch history, and receive only messages that mention them.
+- The free bot plan has an unpublished monthly message quota, and `sendPhoto` is limited to 2 MB by URL or 10 MB by upload. Payment wording might trip Zalo's content filter (error 423); not seen so far.
 - iOS web push needs iOS 16.4+ and the app installed to the Home Screen.
-- Free tiers (Gemini, Firebase) change; usage is tiny, budget alert is set.
 
-## 9. Decisions
+## 11. Decisions
 
-- [0001 PWA instead of native](adr/0001-pwa-instead-of-native.md)
+- [0001 PWA instead of native](adr/0001-pwa-instead-of-native.md) (Flutter part superseded by 0006)
 - [0002 Firebase BaaS + Cloud Functions](adr/0002-firebase-baas-cloud-functions.md)
-- [0003 n8n polling worker for bill reading](adr/0003-n8n-polling-worker-for-bill-reading.md)
+- [0003 n8n polling worker for bill reading](adr/0003-n8n-polling-worker-for-bill-reading.md) (superseded by 0007)
 - [0004 AI reads numbers; split is plain code](adr/0004-ai-reads-numbers-split-is-code.md)
 - [0005 The app never touches money](adr/0005-app-never-touches-money.md)
+- [0006 React + TypeScript web app replaces Flutter Web](adr/0006-react-web-app-replaces-flutter.md)
+- [0007 The Zalo bot is the main interface, served by Cloud Functions; n8n dropped](adr/0007-zalo-bot-in-cloud-functions.md)

@@ -36,3 +36,6 @@ n8n/data/
 
 # Emulator snapshots (local test data)
 firebase/emulator-data/
+
+# Real bills and QR (personal data); keep local only
+docs/Bill example/

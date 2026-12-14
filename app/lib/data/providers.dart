@@ -13,14 +13,21 @@ import 'firebase_setup.dart';
 import 'house_repository.dart';
 import 'models.dart';
 
-final authRepositoryProvider = Provider((ref) => AuthRepository(FirebaseAuth.instance));
+final authRepositoryProvider = Provider(
+  (ref) => AuthRepository(FirebaseAuth.instance),
+);
 
 final houseRepositoryProvider = Provider(
-  (ref) => HouseRepository(FirebaseFirestore.instance, FirebaseFunctions.instanceFor(region: functionsRegion)),
+  (ref) => HouseRepository(
+    FirebaseFirestore.instance,
+    FirebaseFunctions.instanceFor(region: functionsRegion),
+  ),
 );
 
 /// Signed-in uid, or null.
-final uidProvider = StreamProvider<String?>((ref) => ref.watch(authRepositoryProvider).watchUid());
+final uidProvider = StreamProvider<String?>(
+  (ref) => ref.watch(authRepositoryProvider).watchUid(),
+);
 
 /// The signed-in user's house id, or null if they have none yet.
 final houseIdProvider = StreamProvider<String?>((ref) {
@@ -45,18 +52,22 @@ final choreRepositoryProvider = Provider(
   ),
 );
 
-final choreTemplatesProvider = StreamProvider.family<List<ChoreTemplate>, String>(
-  (ref, houseId) => ref.watch(choreRepositoryProvider).watchTemplates(houseId),
-);
+final choreTemplatesProvider =
+    StreamProvider.family<List<ChoreTemplate>, String>(
+      (ref, houseId) =>
+          ref.watch(choreRepositoryProvider).watchTemplates(houseId),
+    );
 
 final choreTasksProvider = StreamProvider.family<List<ChoreTask>, String>(
   (ref, houseId) => ref.watch(choreRepositoryProvider).watchTasks(houseId),
 );
 
 /// Tasks in one month: (houseId, 'YYYY-MM').
-final monthTasksProvider = StreamProvider.family<List<ChoreTask>, (String, String)>(
-  (ref, key) => ref.watch(choreRepositoryProvider).watchMonth(key.$1, key.$2),
-);
+final monthTasksProvider =
+    StreamProvider.family<List<ChoreTask>, (String, String)>(
+      (ref, key) =>
+          ref.watch(choreRepositoryProvider).watchMonth(key.$1, key.$2),
+    );
 
 final billRepositoryProvider = Provider(
   (ref) => BillRepository(

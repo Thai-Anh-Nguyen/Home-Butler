@@ -1,6 +1,6 @@
 # 0001: Ship as a Flutter Web PWA, not a native app
 
-**Status:** accepted
+**Status:** accepted; the Flutter choice is superseded by [0006](0006-react-web-app-replaces-flutter.md) (still a PWA)
 
 **Context.** Four housemates on iPhones. A native iOS build needs a US$99/year developer account; the target cost is US$0. iOS supports web push for apps installed to the Home Screen (iOS 16.4+).
 

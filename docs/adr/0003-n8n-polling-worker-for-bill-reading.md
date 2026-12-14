@@ -1,6 +1,6 @@
 # 0003: Bill reading runs in an n8n worker that polls a BillJob queue
 
-**Status:** accepted
+**Status:** superseded by [0007](0007-zalo-bot-in-cloud-functions.md)
 
 **Context.** Reading Vietnamese bill screenshots needs a vision model (Gemini free tier). The Google Cloud account may arrive late, and the reading step is the part most likely to be swapped or fail.
 
