@@ -1,16 +1,16 @@
 /**
- * Cloud Functions entry point. Each operation from docs/architecture.md §4
+ * Cloud Functions entry point. Each operation from docs/architecture.md §5
  * is exported here as it is built.
  *
- * Layout:
+ * Layout (see architecture §7):
+ *   model.ts    Firestore document shapes
+ *   splitter/   pure: bill items with member ticks → shares
+ *   reconcile/  pure: bill edit → share changes and conflicts
+ *   queue/      pure: the chore queue rule
+ *   schedule/   pure: house time, schedules, deadlines
  *   house/      createHouse, joinHouse
- *   chores/     runDaily, checkOverdue, cleanupPhotos, onTaskReported, runChoresNow
- *   bills/      confirmBill, onShareUpdated
- *   splitter/   pure bill split
- *   rotation/   pure chore rotation
- *   scheduled/  runDaily, checkOverdue, cleanupPhotos
- *   triggers/   onTaskReported, onShareUpdated
- *   notify/     the only module that talks to FCM or Zalo
+ *   chores/, bills/, rules/, bot/  (M2b/M3)
+ *   notify/     the only module that sends to FCM or Zalo
  */
 import { initializeApp } from "firebase-admin/app";
 import { setGlobalOptions } from "firebase-functions/v2";
@@ -20,8 +20,6 @@ initializeApp();
 setGlobalOptions({ region: "asia-southeast1", maxInstances: 5 });
 
 export { createHouse, joinHouse } from "./house";
-export { checkOverdue, cleanupPhotos, onTaskReported, runChoresNow, runDaily } from "./chores";
-export { confirmBill, onShareUpdated } from "./bills";
 
 /** Liveness check. */
 export const health = onRequest((_req, res) => {

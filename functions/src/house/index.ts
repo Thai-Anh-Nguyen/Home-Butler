@@ -1,5 +1,5 @@
 /**
- * createHouse / joinHouse callables (architecture §4).
+ * createHouse / joinHouse callables (architecture §5).
  *
  * Both run in a transaction that also writes users/{uid}.houseId, which is how
  * "a member belongs to exactly one house" is enforced. Clients cannot write
@@ -8,6 +8,7 @@
 import { randomInt } from "node:crypto";
 import { getFirestore, FieldValue, Transaction } from "firebase-admin/firestore";
 import { CallableRequest, HttpsError, onCall } from "firebase-functions/v2/https";
+import { DEFAULT_SETTINGS, HouseDoc, MemberDoc, Role } from "../model";
 
 // No 0/O/1/I/L: the code may be read aloud or typed from a screenshot.
 const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -33,6 +34,19 @@ function requireText(value: unknown, field: string, max: number): string {
   return text;
 }
 
+/** A new member. The nickname starts as the display name; the Manager can shorten it. */
+function newMember(displayName: string, role: Role): MemberDoc {
+  return {
+    displayName,
+    nickname: displayName,
+    role,
+    fcmTokens: [],
+    zaloUserId: null,
+    mentionNames: [],
+    joinedAt: FieldValue.serverTimestamp(),
+  };
+}
+
 async function assertNoHouse(tx: Transaction, uid: string): Promise<void> {
   const user = await tx.get(getFirestore().doc(`users/${uid}`));
   if (user.exists && user.get("houseId")) {
@@ -49,20 +63,18 @@ export const createHouse = onCall(async (req) => {
 
   await db.runTransaction(async (tx) => {
     await assertNoHouse(tx, uid);
-    tx.set(house, {
+    const doc: HouseDoc = {
       name,
       managerId: uid,
       inviteCode: newInviteCode(),
-      zaloGroupId: null,
       qrImageUrl: null,
+      zaloGroupId: null,
+      settings: { ...DEFAULT_SETTINGS },
+      nextBillNo: 1,
       createdAt: FieldValue.serverTimestamp(),
-    });
-    tx.set(house.collection("members").doc(uid), {
-      displayName,
-      role: "manager",
-      fcmTokens: [],
-      joinedAt: FieldValue.serverTimestamp(),
-    });
+    };
+    tx.set(house, doc);
+    tx.set(house.collection("members").doc(uid), newMember(displayName, "manager"));
     tx.set(db.doc(`users/${uid}`), { houseId: house.id });
   });
 
@@ -80,12 +92,7 @@ export const joinHouse = onCall(async (req) => {
     const found = await tx.get(db.collection("houses").where("inviteCode", "==", code).limit(1));
     if (found.empty) throw new HttpsError("not-found", "That invite code doesn't match a house.");
     const house = found.docs[0].ref;
-    tx.set(house.collection("members").doc(uid), {
-      displayName,
-      role: "member",
-      fcmTokens: [],
-      joinedAt: FieldValue.serverTimestamp(),
-    });
+    tx.set(house.collection("members").doc(uid), newMember(displayName, "member"));
     tx.set(db.doc(`users/${uid}`), { houseId: house.id });
     return house.id;
   });

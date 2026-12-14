@@ -1,7 +1,9 @@
 rules_version = '2';
 
-// Storage paths mirror Firestore: houses/{houseId}/...
-// Membership is checked against Firestore (cross-service rules).
+// Storage paths mirror Firestore: houses/{houseId}/...  See docs/architecture.md §4.
+// Membership is checked against Firestore (cross-service rules). Clients upload
+// first, then pass the path to a callable; nobody overwrites or deletes from
+// the client (cleanup is a function).
 service firebase.storage {
   match /b/{bucket}/o {
 
@@ -15,26 +17,41 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/houses/$(houseId)).data.managerId == request.auth.uid;
     }
 
+    // Uploads never replace an existing file. (The emulator evaluates an
+    // overwrite as `create`, so the rule checks it explicitly.)
+    function isNew() {
+      return resource == null;
+    }
+
     function isImageUnder(mb) {
       return request.resource.contentType.matches('image/.*')
         && request.resource.size < mb * 1024 * 1024;
     }
 
-    // Chore proof and missed-task report photos. Deleted after 7 days by cleanupPhotos.
-    match /houses/{houseId}/proofs/{taskId}/{fileName} {
+    // Optional chore proof photos, by upload id. Deleted after 7 days.
+    match /houses/{houseId}/proofs/{uploadId}/{fileName} {
       allow read: if isMember(houseId);
-      allow create: if isMember(houseId) && isImageUnder(5);
+      allow create: if isMember(houseId) && isNew() && isImageUnder(5);
       allow update, delete: if false;
     }
 
-    // Cropped bill screenshots, read by the n8n worker (Admin SDK).
-    match /houses/{houseId}/bills/{jobId}/{fileName} {
-      allow read, delete: if isManager(houseId);
-      allow create: if isManager(houseId) && isImageUnder(5);
-      allow update: if false;
+    // Optional transfer receipts. Only the share's owner uploads to their share
+    // ({billId}_{uid}). Deleted 7 days after the bill settles.
+    match /houses/{houseId}/receipts/{shareId}/{fileName} {
+      allow read: if isMember(houseId);
+      allow create: if isMember(houseId) && isNew() && isImageUnder(5)
+        && shareId.matches('^[^_]+_' + request.auth.uid + '$');
+      allow update, delete: if false;
     }
 
-    // The Manager's payment QR image: the only payment data stored.
+    // Bill photos posted to the group, by upload id. Kept with the bill.
+    match /houses/{houseId}/bills/{uploadId}/{fileName} {
+      allow read: if isMember(houseId);
+      allow create: if isManager(houseId) && isNew() && isImageUnder(10);
+      allow update, delete: if false;
+    }
+
+    // The payee's payment QR image: the only payment data stored.
     match /houses/{houseId}/qr/{fileName} {
       allow read: if isMember(houseId);
       allow write: if isManager(houseId) && (request.resource == null || isImageUnder(2));

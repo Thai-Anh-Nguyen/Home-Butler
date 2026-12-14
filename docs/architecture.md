@@ -186,7 +186,7 @@ Firestore. Everything is scoped under a house except the two lookup indexes. Ids
 | `…/choreEvents/{id}` | choreId, taskId?, type (`done`\|`missed`\|`undo`), memberId, by, at, photoUrl?, queueBefore[], flag? {by, at, status (`open`\|`dismissed`\|`upheld`)} | The history; `queueBefore` makes undo exact |
 | `…/scores/{uid}_{YYYY-MM}` | choresDone, choresMissed, billsLate | Written only by functions; older than 12 months deleted |
 | `…/bills/{billId}` | no, title, payeeId, items[] {label, amount, memberIds[]}, total, deadline?, photoPaths[], status (`open`\|`settled`), history[], createdBy | Written only by functions |
-| `…/shares/{billId}_{uid}` | billId, no, memberId, amount, lines[], status, late, receiptUrl?, paidAt, acceptedAt, acceptedBy | Member may set only `unpaid → pending` (+ receipt) |
+| `…/shares/{billId}_{uid}` | billId, no, memberId, amount, lines[], status, late, receiptUrl?, paidAt, acceptedAt, acceptedBy | Written only by functions (`markPaid`, `acceptPayment`, `saveBill`) |
 | `…/rules/{ruleId}` | order, text, updatedAt | Manager writes |
 | `…/suggestions/{id}` | ruleId \| null, authorId, text, status (`open`\|`resolved`), resolvedAt | Author creates; Manager resolves |
 | `…/billJobs/{id}` (later) | photoPaths, status (`pending`\|`read`\|`failed`), draft | Gemini reading |
@@ -202,7 +202,7 @@ Firestore. Everything is scoped under a house except the two lookup indexes. Ids
 1. Money is **integer VND**. Items sum to the bill total; shares sum exactly to the total.
 2. Only the payee accepts a payment. Only the Manager publishes rules, resolves flags and suggestions, links Zalo accounts and changes settings.
 3. A member reads and writes only their own house.
-4. Share and task transitions are only those in §3. Everything else is done by functions with the Admin SDK.
+4. Share and task transitions are only those in §3, made by functions. Clients write directly only house settings, their own display name and push tokens, rules (Manager) and suggestions.
 5. A chore's queue always contains exactly its active members, each once.
 6. Proof photos older than 7 days do not exist.
 7. A bot command acts only for a **linked** sender, and only with that member's permissions.
@@ -214,7 +214,7 @@ Each operation is one function in `functions/src/<domain>/`. Callables and the b
 | Operation | From | Effect |
 |---|---|---|
 | `createHouse`, `joinHouse` | app | House + member; one house per user |
-| `updateSettings`, `setQr` | app (Manager) | House settings |
+| update settings, QR | app (Manager) | Direct write to the house doc; the rules validate the fields |
 | `linkZalo(uid, zaloUserId, mentionNames)`, `unlinkZalo` | app (Manager) | Member Zalo fields + clears `zaloUnknown` |
 | `saveChore`, `deleteChore` | app (Manager) | Chore definition; queue kept consistent (invariant 5) |
 | `markDone(chore, doer, photo?, absentIds?)` | app, bot | Event + queue rule + task status + score |
@@ -234,7 +234,7 @@ Each operation is one function in `functions/src/<domain>/`. Callables and the b
 
 ## 6. Security
 
-- **Firestore and Storage rules** enforce invariants 2–4: default deny, house-scoped, Manager-only fields, and the allowed client transitions. They are tested in the emulator.
+- **Firestore and Storage rules** enforce invariants 2–4: default deny, house-scoped, members read, and only the few direct client writes in invariant 4. Chores, tasks, events, scores, bills and shares are function-only. Uploads never overwrite. Tested in the emulator.
 - **The webhook** accepts only requests carrying Zalo's `X-Bot-Api-Secret-Token` header that matches our secret. Anyone else calling the URL is rejected.
 - **Zalo links are Manager-only end to end:**
   - Members' `zaloUserId` and `mentionNames` can only be written by the `linkZalo` callable, which checks the caller is the Manager.
