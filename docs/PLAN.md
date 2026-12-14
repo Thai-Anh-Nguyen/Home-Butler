@@ -24,7 +24,7 @@ Build in order. Each milestone ends in something that works and is verified befo
 ### M1. Architecture and plan ✅ when committed
 New `architecture.md`, ADRs 0006–0007, this plan, and CLAUDE.md.
 
-### M2. Backend rework
+### M2. Backend rework ✅ (M2a and M2b)
 - Pure modules with unit tests:
   - `splitter`: per-item member ticks.
   - `reconcile`: every row of the edit table.

@@ -7,7 +7,7 @@
 
 export type Schedule =
   | { type: "weekly"; days: number[] } // ISO weekdays, 1 = Monday … 7 = Sunday
-  | { type: "monthly"; day: number }; // 1–28
+  | { type: "monthly"; day: number }; // 1–31; in shorter months, the last day
 
 export interface LocalDate {
   /** YYYY-MM-DD */
@@ -46,10 +46,20 @@ export function monthKey(now: Date): string {
   return `${d.year}-${pad(d.month)}`;
 }
 
+/** Days in a month (month 1–12). */
+export function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** Day-of-month `day` (1–31) in this month: the 31st means the last day in shorter months. */
+export function clampDay(year: number, month: number, day: number): number {
+  return Math.min(day, daysInMonth(year, month));
+}
+
 /** Is a chore with this schedule due on the given local date? */
 export function isDueOn(schedule: Schedule, date: LocalDate): boolean {
   if (schedule.type === "weekly") return schedule.days.includes(date.isoWeekday);
-  return date.day === schedule.day;
+  return date.day === clampDay(date.year, date.month, schedule.day);
 }
 
 /** The instant a task on local date `iso` is due, at `hour` house time. */
@@ -68,15 +78,17 @@ export function parseClock(text: string): { hour: number; minute: number } {
 /**
  * The default bill deadline from house settings: the next day-of-month `day`
  * at `clock` house time that is after `now`. Created on 4 Dec → 5 Dec 16:00;
- * created on 28 Dec → 5 Jan 16:00.
+ * created on 28 Dec → 5 Jan 16:00. Day 31 means the last day of shorter months.
  */
 export function defaultDeadline(now: Date, day: number, clock: string, offsetHours = HOUSE_UTC_OFFSET_HOURS): Date {
-  if (!Number.isInteger(day) || day < 1 || day > 28) throw new Error(`Deadline day must be 1–28, got ${day}`);
+  if (!Number.isInteger(day) || day < 1 || day > 31) throw new Error(`Deadline day must be 1–31, got ${day}`);
   const { hour, minute } = parseClock(clock);
   const today = localDate(now, offsetHours);
   for (let add = 0; add < 2; add++) {
-    const monthIndex = today.month - 1 + add; // Date.UTC rolls over the year
-    const candidate = new Date(Date.UTC(today.year, monthIndex, day, hour - offsetHours, minute));
+    const first = new Date(Date.UTC(today.year, today.month - 1 + add, 1)); // rolls over the year
+    const y = first.getUTCFullYear();
+    const m = first.getUTCMonth() + 1;
+    const candidate = new Date(Date.UTC(y, m - 1, clampDay(y, m, day), hour - offsetHours, minute));
     if (candidate.getTime() > now.getTime()) return candidate;
   }
   throw new Error("unreachable");

@@ -24,6 +24,17 @@ describe("house dates (UTC+7)", () => {
     expect(isDueOn({ type: "monthly", day: 1 }, wed)).toBe(false);
   });
 
+  it("a monthly day past the month's end falls on its last day", () => {
+    const feb28 = localDate(new Date("2027-02-28T03:00:00Z"));
+    expect(isDueOn({ type: "monthly", day: 31 }, feb28)).toBe(true);
+    expect(isDueOn({ type: "monthly", day: 30 }, feb28)).toBe(true);
+    expect(isDueOn({ type: "monthly", day: 28 }, feb28)).toBe(true);
+    const feb27 = localDate(new Date("2027-02-27T03:00:00Z"));
+    expect(isDueOn({ type: "monthly", day: 31 }, feb27)).toBe(false);
+    const dec30 = localDate(new Date("2026-12-30T03:00:00Z"));
+    expect(isDueOn({ type: "monthly", day: 31 }, dec30)).toBe(false);
+  });
+
   it("due time is at the given hour, Vietnam time", () => {
     expect(dueAt("2026-12-02", 22).toISOString()).toBe("2026-12-02T15:00:00.000Z");
     expect(dueAt("2026-12-02", 6).toISOString()).toBe("2026-12-01T23:00:00.000Z");
@@ -68,7 +79,19 @@ describe("defaultDeadline (house setting: day 5, 16:00)", () => {
     expect(defaultDeadline(new Date("2026-12-04T16:30:00Z"), 5, "16:00").toISOString()).toBe("2026-12-05T09:00:00.000Z");
   });
 
-  it.each([0, 29, 31, 2.5])("rejects deadline day %s", (day) => {
+  it("day 31 is the last day of shorter months", () => {
+    // posted 1 Feb 2027 → 28 Feb; posted 1 Mar → 31 Mar; leap year 2028 → 29 Feb
+    expect(defaultDeadline(new Date("2027-02-01T05:00:00Z"), 31, "16:00").toISOString()).toBe("2027-02-28T09:00:00.000Z");
+    expect(defaultDeadline(new Date("2027-03-01T05:00:00Z"), 31, "16:00").toISOString()).toBe("2027-03-31T09:00:00.000Z");
+    expect(defaultDeadline(new Date("2028-02-10T05:00:00Z"), 30, "16:00").toISOString()).toBe("2028-02-29T09:00:00.000Z");
+  });
+
+  it("after a clamped day passes, rolls to the next month's day", () => {
+    // 28 Feb 2027 17:00 Vietnam, setting 31 → 31 Mar
+    expect(defaultDeadline(new Date("2027-02-28T10:00:00Z"), 31, "16:00").toISOString()).toBe("2027-03-31T09:00:00.000Z");
+  });
+
+  it.each([0, 32, 2.5])("rejects deadline day %s", (day) => {
     expect(() => defaultDeadline(new Date(), day, "16:00")).toThrow();
   });
 });

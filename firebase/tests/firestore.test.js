@@ -41,14 +41,14 @@ describe("house settings (invariant 2)", () => {
     const db = as(env, MANAGER);
     await assertSucceeds(updateDoc(doc(db, h()), { name: "New name" }));
     await assertSucceeds(updateDoc(doc(db, h()), { qrImageUrl: "https://example.test/qr.png" }));
-    await assertSucceeds(updateDoc(doc(db, h()), { settings: { ...SETTINGS, billDeadlineDay: 10, billDeadlineTime: "09:30" } }));
+    await assertSucceeds(updateDoc(doc(db, h()), { settings: { ...SETTINGS, billDeadlineDay: 31, billDeadlineTime: "09:30" } }));
   });
 
   it("rejects invalid settings", async () => {
     const db = as(env, MANAGER);
     for (const bad of [
       { ...SETTINGS, billDeadlineDay: 0 },
-      { ...SETTINGS, billDeadlineDay: 31 },
+      { ...SETTINGS, billDeadlineDay: 32 },
       { ...SETTINGS, billDeadlineDay: "5" },
       { ...SETTINGS, billDeadlineTime: "4pm" },
       { ...SETTINGS, billDeadlineTime: "24:00" },

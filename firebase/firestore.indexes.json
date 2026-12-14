@@ -7,6 +7,48 @@
         { "fieldPath": "status", "order": "ASCENDING" },
         { "fieldPath": "due", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "choreTasks",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "choreId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "date", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "choreEvents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "choreId", "order": "ASCENDING" },
+        { "fieldPath": "undone", "order": "ASCENDING" },
+        { "fieldPath": "at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "shares",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "billId", "order": "ASCENDING" },
+        { "fieldPath": "receiptPath", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "bills",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "settledAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "suggestions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "resolvedAt", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

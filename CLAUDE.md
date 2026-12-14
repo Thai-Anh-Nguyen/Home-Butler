@@ -14,7 +14,6 @@ If a change contradicts the architecture, stop and raise it. Design decisions ar
 - `app/`: web app (PWA, iPhone Home Screen), English only. **Being replaced:** the current Flutter app is the old Steps 0–5 version; M4 rebuilds it in React + TypeScript + Vite (`src/features/{chores,bills,rules,house}`, `src/data`, `src/ui`). See ADR 0006.
 - `functions/`: Firebase Cloud Functions in TypeScript: domain operations, callables, schedules, and the Zalo bot webhook (`bot/`).
 - `firebase/`: Firestore + Storage security rules, emulator config, rule tests.
-- `n8n/`: obsolete (ADR 0007); removed in M2.
 
 ## Rules that must hold
 - Only the app's data layer (`src/data/`; `lib/data/` in the old Flutter app) imports the Firebase SDK. UI never calls Firebase directly.
@@ -35,7 +34,8 @@ If a change contradicts the architecture, stop and raise it. Design decisions ar
 Firebase CLI is a pinned dev dependency (`npx firebase …`), not global. Local project id: `demo-homebutler` (emulator-only, no real Firebase needed).
 - Setup: `npm install` in root, `functions/`, and `firebase/tests/` (run inside each dir; `--prefix` installs hit the npm crash below)
 - Emulators: `npm run emulators` (builds functions first). UI http://127.0.0.1:4000 · Auth 9099 · Firestore 8080 · Storage 9199 · Functions 5001. `emulators:save` / `emulators:load` keep local data in `firebase/emulator-data/` (git-ignored).
-- Demo data: with emulators running, `npm run seed:demo` **wipes** the emulator's Auth and Firestore, then seeds Thai Anh (Manager), Nhat, Phong, Toi, three chores with two weeks of history, and a settled October bill (accounts in `firebase/dev-users.json`). After re-seeding, sign out in the app: old sign-ins point at deleted accounts. The emulator never fires schedules: the Manager's "Run now" on the Chores tab runs assignment and overdue checks.
+- Demo data: with emulators running, `npm run seed:demo` **wipes** the emulator's Auth and Firestore, then builds a demo house through the real operations: Thai Anh (Manager), Nhat, Phong, Toi; trash (on-call), mop (weekly rotation), deep clean (monthly, everyone) with three weeks of history and an open flag; a settled bill and an open one where Toi is late; three rules and two suggestions. Accounts in `firebase/dev-users.json`; links the house to `ZALO_GROUP_ID` from `.env` if set. After re-seeding, sign out in the app: old sign-ins point at deleted accounts. The emulator never fires schedules: the Manager's `runNow` runs the daily and deadline jobs.
+- End-to-end check: after `seed:demo`, `node functions/scripts/e2e.mjs` calls the real callables as the demo users (bills: post → paid → edit with conflicts → settle, delete, two open bills; chores: cover, flag → uphold, undo; Zalo linking; permissions). One line per check.
 - Functions: `cd functions && npm run build` / `npm test` (vitest) / `npm run typecheck`
 - Security rules tests: with emulators running, `cd firebase/tests && npm test`; otherwise `npm run test:rules` from root (starts its own emulators). Any rule change needs a test.
 - Zalo bot: `ZALO_BOT_TOKEN` and `ZALO_GROUP_ID` (the test group) live in `.env`. API base `https://bot-api.zaloplatforms.com/bot<token>/<method>`. Locally, `npm run bot:poll` (M3) long-polls `getUpdates` into the webhook handler; deployed, `setWebhook` points at `zaloWebhook`.

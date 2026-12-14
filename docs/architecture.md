@@ -75,7 +75,7 @@ A chore has a **keyword** (`trash`, `mop`, `clean`), a member list in order (the
 | Kind | Example | When | Who | Done means |
 |---|---|---|---|---|
 | **On-call** | trash | Whenever needed; no schedule, never overdue | Front of the queue | Whoever did it moves to the back of the queue |
-| **Scheduled rotation** | mop | Weekly on chosen days, or monthly on a day 1–28; due at a set hour | Front of the queue when the task is created | Task done; the doer moves to the back |
+| **Scheduled rotation** | mop | Weekly on chosen days, or monthly on a day 1–31 (the last day in shorter months); due at a set hour | Front of the queue when the task is created | Task done; the doer moves to the back |
 | **Scheduled everyone** | monthly cleaning | Monthly on a day; due at a set hour | All members | One person marks it done for everyone, unticking anyone absent |
 
 **The queue rule** replaces the old cursor and make-up-turn bookkeeping: *the doer goes to the back, everyone else keeps their place.* If Phong covers for Nhat, Nhat stays at the front and owes nothing to anyone, and Phong gets the credit.
@@ -84,7 +84,7 @@ A chore has a **keyword** (`trash`, `mop`, `clean`), a member list in order (the
 - **Overdue (scheduled rotation):** a task still not done at its due time becomes overdue, and the assignee gets a missed mark. It stays open and can still be done.
 - **Everyone kind:** whoever marks it done unticks anyone who didn't take part, and those people get a missed mark. If nobody marks it by the due time, the bot reminds the group the next morning. Nobody is marked missed automatically.
 - **Proof** photos are optional and deleted after 7 days.
-- **Flags:** any member can flag a "done". The Manager **dismisses** it (the done stands) or **upholds** it (the done is undone, the queue goes back to where it was, and the doer gets a missed mark).
+- **Flags:** any member can flag a "done". The Manager **dismisses** it (the done stands) or **upholds** it (the done is undone, the queue goes back to where it was, and the doer gets a missed mark). If others have done the chore since, the queue can't simply go back, so the doer moves to the front instead. On an everyone chore, upholding affects only the flagged person.
 - **Undo:** the Manager can undo the last done on any chore without a flag, to fix mistakes.
 - **Scoreboard:** per member per month: chores done, chores missed, bills late. Kept 12 months and only displayed; nothing acts on it.
 
@@ -183,10 +183,10 @@ Firestore. Everything is scoped under a house except the two lookup indexes. Ids
 | `…/zaloUnknown/{zaloUserId}` | displayName, lastSeenAt | Senders waiting to be linked; written only by the webhook |
 | `…/chores/{choreId}` | name, keyword, kind, queue[uid], schedule?, dueHour?, remindAfterDays?, active | The queue is written only by functions |
 | `…/choreTasks/{choreId}_{date}` | choreId, due, assigneeIds[], status (`todo`\|`done`\|`overdue`), doneBy, doneAt, absentIds[] | Scheduled kinds only; idempotent id |
-| `…/choreEvents/{id}` | choreId, taskId?, type (`done`\|`missed`\|`undo`), memberId, by, at, photoUrl?, queueBefore[], flag? {by, at, status (`open`\|`dismissed`\|`upheld`)} | The history; `queueBefore` makes undo exact |
+| `…/choreEvents/{id}` | choreId, taskId?, type (`done`\|`missed`\|`undo`), memberId, by, at, batchId, photoPath?, queueBefore[], undone, flag? {by, at, status (`open`\|`dismissed`\|`upheld`)} | The history; `queueBefore` makes undo exact |
 | `…/scores/{uid}_{YYYY-MM}` | choresDone, choresMissed, billsLate | Written only by functions; older than 12 months deleted |
 | `…/bills/{billId}` | no, title, payeeId, items[] {label, amount, memberIds[]}, total, deadline?, photoPaths[], status (`open`\|`settled`), history[], createdBy | Written only by functions |
-| `…/shares/{billId}_{uid}` | billId, no, memberId, amount, lines[], status, late, receiptUrl?, paidAt, acceptedAt, acceptedBy | Written only by functions (`markPaid`, `acceptPayment`, `saveBill`) |
+| `…/shares/{billId}_{uid}` | billId, no, memberId, amount, lines[], status, late, receiptPath?, paidAt, acceptedAt, acceptedBy | Written only by functions (`markPaid`, `acceptPayment`, `saveBill`) |
 | `…/rules/{ruleId}` | order, text, updatedAt | Manager writes |
 | `…/suggestions/{id}` | ruleId \| null, authorId, text, status (`open`\|`resolved`), resolvedAt | Author creates; Manager resolves |
 | `…/billJobs/{id}` (later) | photoPaths, status (`pending`\|`read`\|`failed`), draft | Gemini reading |
@@ -215,11 +215,11 @@ Each operation is one function in `functions/src/<domain>/`. Callables and the b
 |---|---|---|
 | `createHouse`, `joinHouse` | app | House + member; one house per user |
 | update settings, QR | app (Manager) | Direct write to the house doc; the rules validate the fields |
-| `linkZalo(uid, zaloUserId, mentionNames)`, `unlinkZalo` | app (Manager) | Member Zalo fields + clears `zaloUnknown` |
+| `linkZalo(uid, zaloUserId)`, `unlinkZalo`, `updateMember(uid, nickname, mentionNames)`, `linkZaloGroup` | app (Manager) | Member Zalo fields + clears `zaloUnknown`; names unique across members; one group ↔ one house |
 | `saveChore`, `deleteChore` | app (Manager) | Chore definition; queue kept consistent (invariant 5) |
 | `markDone(chore, doer, photo?, absentIds?)` | app, bot | Event + queue rule + task status + score |
 | `nudge(chore)` | app, bot | Notice to the front of the queue |
-| `flag(event)`, `resolveFlag(event, dismiss\|uphold)` | app, bot / app (Manager) | Flag; uphold reverts the queue from `queueBefore` and adds a missed mark |
+| `flag(event)` (callable `flagDone`), `resolveFlag(event, dismiss\|uphold)` | app, bot / app (Manager) | Flag; uphold reverts the queue from `queueBefore` and adds a missed mark |
 | `undoLast(chore)` | app, bot (Manager) | Same revert, no missed mark |
 | `saveBill(billId?, draft, confirmConflicts)` | app (Manager) | Creates, or edits via `reconcileShares`. Returns the conflicts without writing unless confirmed. New bills are posted to the group |
 | `deleteBill(billId, confirmConflicts)` | app (Manager) | Same rule |

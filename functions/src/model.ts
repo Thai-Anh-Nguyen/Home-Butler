@@ -29,7 +29,7 @@ export interface BotMessageDoc {
 }
 
 export interface HouseSettings {
-  /** 1–28 */
+  /** 1–31; in shorter months, the last day */
   billDeadlineDay: number;
   /** "HH:MM", house time */
   billDeadlineTime: string;
@@ -95,8 +95,9 @@ export interface ChoreDoc {
   dueHour: number | null;
   /** onCall only: remind if nobody said done in this many days; null = off. */
   remindAfterDays: number | null;
-  /** onCall: when it was last done (for remindAfterDays). */
+  /** onCall: when it was last done, and last reminded (for remindAfterDays). */
   lastDoneAt: Timestamp | null;
+  lastRemindedAt: Timestamp | null;
   active: boolean;
 }
 
@@ -131,7 +132,10 @@ export interface ChoreEventDoc {
   /** Who recorded it (the doer, someone else, or a function). */
   by: string | null;
   at: Timestamp;
-  photoUrl: string | null;
+  /** Events written by one markDone call share a batch id (undo reverts the batch). */
+  batchId: string;
+  /** Storage path of the optional proof photo; cleared after 7 days. */
+  photoPath: string | null;
   /** The queue before this event, so undo is exact. */
   queueBefore: string[];
   /** Set once undone (by undo or an upheld flag). */
@@ -182,7 +186,8 @@ export interface ShareDoc {
   status: ShareStatus;
   /** Missed the deadline. Stays after payment. */
   late: boolean;
-  receiptUrl: string | null;
+  /** Storage path of the optional transfer receipt. */
+  receiptPath: string | null;
   paidAt: Timestamp | null;
   acceptedAt: Timestamp | null;
   acceptedBy: string | null;

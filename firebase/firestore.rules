@@ -33,7 +33,7 @@ service cloud.firestore {
 
     function validSettings(s) {
       return s.keys().hasOnly(['billDeadlineDay', 'billDeadlineTime', 'timeZone'])
-        && s.billDeadlineDay is int && s.billDeadlineDay >= 1 && s.billDeadlineDay <= 28
+        && s.billDeadlineDay is int && s.billDeadlineDay >= 1 && s.billDeadlineDay <= 31
         && s.billDeadlineTime is string && s.billDeadlineTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
         && s.timeZone == 'Asia/Ho_Chi_Minh';
     }
