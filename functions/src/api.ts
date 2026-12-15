@@ -5,6 +5,7 @@
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { Actor, assertManager, callable } from "./ops";
 import * as members from "./house/members";
+import { SEND_SECRETS } from "./secrets";
 import * as choreOps from "./chores/ops";
 import * as billOps from "./bills/ops";
 import { cleanupBotMessages, cleanupHouse, dailyForHouse, deadlinesForHouse, forEachHouse } from "./jobs";
@@ -40,9 +41,12 @@ export const runNow = callable(async (actor: Actor) => {
   return { events: [...daily, ...deadlines] };
 });
 
+// The Zalo bot
+export { zaloWebhook } from "./bot";
+
 // Schedules (house time)
-export const runDaily = onSchedule({ schedule: "0 8 * * *", timeZone: TZ }, () => forEachHouse((h) => dailyForHouse(h)));
-export const checkDeadlines = onSchedule({ schedule: "0 * * * *", timeZone: TZ }, () => forEachHouse((h) => deadlinesForHouse(h)));
+export const runDaily = onSchedule({ schedule: "0 8 * * *", timeZone: TZ, secrets: SEND_SECRETS }, () => forEachHouse((h) => dailyForHouse(h)));
+export const checkDeadlines = onSchedule({ schedule: "0 * * * *", timeZone: TZ, secrets: SEND_SECRETS }, () => forEachHouse((h) => deadlinesForHouse(h)));
 export const cleanup = onSchedule({ schedule: "0 3 * * *", timeZone: TZ }, async () => {
   await forEachHouse((h) => cleanupHouse(h));
   await cleanupBotMessages();

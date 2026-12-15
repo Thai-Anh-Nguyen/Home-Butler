@@ -40,14 +40,14 @@ export async function seed(env) {
     });
 
     await put(`houses/${HOUSE}`, {
-      name: "Our house", managerId: MANAGER, inviteCode: "abc", qrImageUrl: null,
+      name: "Our house", managerId: MANAGER, inviteCode: "abc", qrImagePath: null,
       zaloGroupId: null, settings: SETTINGS, nextBillNo: 2,
     });
     for (const [uid, role] of [[MANAGER, "manager"], [ALICE, "member"], [BOB, "member"]]) {
       await put(`houses/${HOUSE}/members/${uid}`, member(uid, role));
     }
     await put(`houses/${OTHER_HOUSE}`, {
-      name: "Other", managerId: STRANGER, inviteCode: "xyz", qrImageUrl: null,
+      name: "Other", managerId: STRANGER, inviteCode: "xyz", qrImagePath: null,
       zaloGroupId: null, settings: SETTINGS, nextBillNo: 1,
     });
     await put(`houses/${OTHER_HOUSE}/members/${STRANGER}`, member("s", "manager"));

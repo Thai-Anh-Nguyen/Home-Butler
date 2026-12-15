@@ -359,3 +359,9 @@ export async function billStatus(actor: Actor, input: { billNo?: number }) {
     pending: all.filter((s) => s.status === "pending").map((s) => ({ memberId: s.memberId, amount: s.amount })),
   };
 }
+
+/** Attach a receipt to a share after its member said `paid` in the bot (the app wraps this in M4). */
+export async function attachReceipt(houseId: string, billId: string, uid: string, path: string): Promise<void> {
+  if (!path.startsWith(`houses/${houseId}/receipts/${shareId(billId, uid)}/`)) throw new OpError("invalid-argument", "Wrong receipt path.");
+  await shares(houseId).doc(shareId(billId, uid)).update({ receiptPath: path });
+}

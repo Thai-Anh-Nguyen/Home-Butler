@@ -103,7 +103,7 @@ There is one kind of bill. It has a short per-house number (`/b/7`), a title, a 
 
 | From | To | By |
 |---|---|---|
-| unpaid | pending | The member: app "I've paid" or `@Bot butler paid`, with an optional receipt photo |
+| unpaid | pending | The member: app "I've paid" (optional receipt photo) or `@Bot butler paid` (receipt added in the app afterwards) |
 | pending | paid | The payee: app Accept, `ok <name>`, `ok all` |
 | unpaid | paid | The payee, directly (the member forgot to say so) |
 | pending, paid | unpaid | A confirmed edit changed their amount (below) |
@@ -146,12 +146,12 @@ Every command starts with `@Bot butler` (the bot only receives messages that men
 | `turns` | anyone | Whose turn it is for every chore |
 | `flag <chore>` | anyone | Flags the last done for the Manager |
 | `undo <chore>` | Manager | Undoes the last done |
-| `paid` (optionally with a receipt photo) | member | Their share → pending |
+| `paid` | member | Their share → pending; the reply links to the bill for adding a receipt |
 | `ok <name>` / `ok all` | payee | Accept (from unpaid or pending) |
 | `bill` | anyone | Who still owes on the open bill |
 | `help` | anyone | The list |
 
-An unknown command gets "Try: trash done, paid, turns, help". Resolving flags and unticking absentees stay in the app.
+An unknown command gets "Try: trash done, paid, turns, help". Resolving flags, unticking absentees and **all photos** (receipts, chore proof) stay in the app: Zalo can't send a photo and an @mention in one message, so the bot never receives photos.
 
 ### 3.6 Who hears what
 
@@ -178,7 +178,7 @@ Firestore. Everything is scoped under a house except the two lookup indexes. Ids
 |---|---|---|
 | `users/{uid}` | houseId | One house per user; written only by functions |
 | `zaloGroups/{zaloGroupId}` | houseId | Lets the webhook find the house; written only by functions |
-| `houses/{h}` | name, managerId, inviteCode, qrImageUrl, zaloGroupId, settings {billDeadlineDay, billDeadlineTime, timeZone}, nextBillNo | |
+| `houses/{h}` | name, managerId, inviteCode, qrImagePath, zaloGroupId, settings {billDeadlineDay, billDeadlineTime, timeZone}, nextBillNo | |
 | `…/members/{uid}` | displayName, nickname, role, fcmTokens, zaloUserId, mentionNames[] | Zalo fields are Manager-only, via a callable |
 | `…/zaloUnknown/{zaloUserId}` | displayName, lastSeenAt | Senders waiting to be linked; written only by the webhook |
 | `…/chores/{choreId}` | name, keyword, kind, queue[uid], schedule?, dueHour?, remindAfterDays?, active | The queue is written only by functions |
@@ -283,7 +283,7 @@ Each operation is one function in `functions/src/<domain>/`. Callables and the b
 
 ## 10. Known external limits
 
-- Zalo bot groups are "Beta". The test group works: the bot joins, posts text and photos unprompted, and receives mentions. Bots cannot fetch history, and receive only messages that mention them.
+- Zalo bot groups are "Beta". The test group works: the bot joins, posts text and photos unprompted, and receives mentions. Bots cannot fetch history, and receive only messages that mention them. A user can't send a photo with a caption that @mentions the bot, so photos never reach it.
 - The free bot plan has an unpublished monthly message quota, and `sendPhoto` is limited to 2 MB by URL or 10 MB by upload. Payment wording might trip Zalo's content filter (error 423); not seen so far.
 - iOS web push needs iOS 16.4+ and the app installed to the Home Screen.
 

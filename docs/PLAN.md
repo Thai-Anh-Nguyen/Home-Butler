@@ -44,7 +44,7 @@ New `architecture.md`, ADRs 0006–0007, this plan, and CLAUDE.md.
 - `bot:poll` for local use.
 - Linking via `linkZalo` (temporarily seeded until the app screen exists).
 
-**Done when:** in the test group, `trash done`, `trash full`, `turns`, `flag`, `undo`, `paid` (with a photo), `ok <name>`, `ok all`, `bill` and `help` all work against the emulators, and a new bill posts with photos, QR, amounts, deadline and link.
+**Done when:** in the test group, `trash done`, `trash full`, `turns`, `flag`, `undo`, `paid`, `ok <name>`, `ok all`, `bill` and `help` all work against the emulators, and a new bill posts with photos, QR, amounts, deadline and link.
 
 ### M4. React app
 - Scaffold `app/` (Vite + React + TS, PWA manifest) replacing Flutter.
@@ -76,7 +76,12 @@ Bill photos → `billJobs` → a function calls Gemini → a draft fills the sam
 ### M7. Vietnamese bot
 Vietnamese bot messages, with Vietnamese command aliases (`xong`, `đã ck`), documented beside the English list.
 
-### M8. Demo and real house
+### M8. Admin dashboard
+A hidden admin page in the app for the owner: functions' logs and errors, every bot message in and out, and job runs. The way to observe the app while testing and demoing.
+
+**Done when:** a bot command and a job run can be followed end to end from the dashboard.
+
+### M9. Demo and real house
 - Demo house seed (fake Manager and members, for the professor), linked to the test group.
 - The owner's real house linked to the real group.
 

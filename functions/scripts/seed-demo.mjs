@@ -72,13 +72,21 @@ await house.set({
   name: "Nhà chung",
   managerId: manager.uid,
   inviteCode: dev.inviteCode,
-  qrImageUrl: null,
+  qrImagePath: null,
   zaloGroupId: groupId,
   settings: { ...DEFAULT_SETTINGS },
   nextBillNo: 1,
   createdAt: Timestamp.fromDate(at(60, 9)),
 });
 if (groupId) await db.doc(`zaloGroups/${groupId}`).set({ houseId: HOUSE_ID });
+// Payee QR for bill posts: a local QR image if there is one (git-ignored folder).
+const qrFile = new URL("docs/Bill example/QR code.jpeg", root);
+if (existsSync(qrFile)) {
+  const { getStorage } = await import("firebase-admin/storage");
+  const path = `houses/${HOUSE_ID}/qr/qr.jpg`;
+  await getStorage().bucket().file(path).save(readFileSync(qrFile), { contentType: "image/jpeg" });
+  await house.update({ qrImagePath: path });
+}
 for (const [i, u] of dev.users.entries()) {
   await auth.createUser({ uid: u.uid, email: u.email, password: dev.password, displayName: u.name });
   await house.collection("members").doc(u.uid).set({

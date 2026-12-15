@@ -4,6 +4,7 @@ Doc/
 # Secrets and local config
 .env
 .env.*
+.secret.local
 !.env.example
 *.pem
 service-account*.json

@@ -16,7 +16,7 @@ import { monthKey } from "../schedule";
 import { notify } from "../notify";
 
 /** Words the bot uses as commands; a chore keyword can't be one of them. */
-export const RESERVED_KEYWORDS = ["paid", "ok", "bill", "turns", "help", "flag", "undo", "all"];
+export const RESERVED_KEYWORDS = ["paid", "ok", "okay", "bill", "bills", "turns", "turn", "help", "flag", "undo", "all", "done", "full"];
 const KEYWORD = /^[a-z][a-z0-9-]{1,19}$/;
 
 const chores = (houseId: string) => houseRef(houseId).collection("chores");

@@ -3,12 +3,16 @@
   "private": true,
   "description": "Repo-level tooling: Firebase CLI and emulator scripts.",
   "scripts": {
-    "emulators": "npm --prefix functions run build && firebase emulators:start --project demo-homebutler",
-    "emulators:save": "npm --prefix functions run build && firebase emulators:start --project demo-homebutler --export-on-exit=./firebase/emulator-data",
-    "emulators:load": "npm --prefix functions run build && firebase emulators:start --project demo-homebutler --import=./firebase/emulator-data --export-on-exit",
+    "emulators": "node functions/scripts/sync-local-secrets.mjs && npm --prefix functions run build && firebase emulators:start --project demo-homebutler",
+    "emulators:save": "node functions/scripts/sync-local-secrets.mjs && npm --prefix functions run build && firebase emulators:start --project demo-homebutler --export-on-exit=./firebase/emulator-data",
+    "emulators:load": "node functions/scripts/sync-local-secrets.mjs && npm --prefix functions run build && firebase emulators:start --project demo-homebutler --import=./firebase/emulator-data --export-on-exit",
     "test:rules": "firebase emulators:exec --project demo-homebutler --only firestore,storage \"npm --prefix firebase/tests test\"",
     "firebase": "firebase",
-    "seed:demo": "node functions/scripts/seed-demo.mjs"
+    "seed:demo": "node functions/scripts/seed-demo.mjs",
+    "bot:poll": "node functions/scripts/bot-poll.mjs",
+    "bot:as": "node functions/scripts/bot-as.mjs",
+    "chore": "node functions/scripts/chore.mjs",
+    "zalo:link": "node functions/scripts/link-zalo.mjs"
   },
   "devDependencies": {
     "firebase-tools": "15.37.0"

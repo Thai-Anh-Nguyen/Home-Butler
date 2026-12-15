@@ -12,6 +12,7 @@ import { CallableRequest, HttpsError, onCall } from "firebase-functions/v2/https
 import { logger } from "firebase-functions/v2";
 import { HouseDoc, MemberDoc } from "./model";
 import { requireHouse } from "./access";
+import { SEND_SECRETS } from "./secrets";
 
 export type OpErrorCode =
   | "invalid-argument"
@@ -88,7 +89,7 @@ export function optionalPath(value: unknown, houseId: string, folder: string): s
 
 /** Wrap an operation as a callable for the app: signed-in house member, OpError → HttpsError. */
 export function callable<I, O>(op: (actor: Actor, input: I) => Promise<O>) {
-  return onCall(async (req: CallableRequest) => {
+  return onCall({ secrets: SEND_SECRETS }, async (req: CallableRequest) => {
     const actor = await requireHouse(req);
     try {
       return await op(actor, (req.data ?? {}) as I);

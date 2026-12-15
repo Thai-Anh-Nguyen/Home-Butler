@@ -5,7 +5,7 @@ Chore and bill butler for one student house that lives in a Zalo group. The **Za
 ## Read first
 - `docs/architecture.md`: the design (data model, operations, module ownership, invariants). Read before changing structure.
 - `docs/adr/`: why the expensive/surprising decisions were made. Append-only: supersede, don't edit.
-- `docs/PLAN.md`: the ordered milestones (M1–M8). Work one at a time; verify before moving on.
+- `docs/PLAN.md`: the ordered milestones (M1–M9). Work one at a time; verify before moving on.
 - `Doc/` (if present) is git-ignored course material. Don't read it for design; `docs/` is authoritative.
 
 If a change contradicts the architecture, stop and raise it. Design decisions are the user's; update `docs/architecture.md` (and add an ADR if the decision is expensive to reverse or surprising) in the same change.
@@ -17,7 +17,7 @@ If a change contradicts the architecture, stop and raise it. Design decisions ar
 
 ## Rules that must hold
 - Only the app's data layer (`src/data/`; `lib/data/` in the old Flutter app) imports the Firebase SDK. UI never calls Firebase directly.
-- Only `notify` in `functions/` **sends** to FCM or Zalo; only `bot/` **receives** from Zalo.
+- Only `notify` in `functions/` **sends** to FCM or Zalo (wording in `notify/messages.ts`); only `bot/` **receives** from Zalo.
 - The app and the bot call the same domain operations; business rules live there, never in the webhook, callables or UI.
 - Money is **integer VND**. Each item splits equally among its ticked members; the remainder goes to the payee if ticked, else the first ticked member; shares sum exactly to the bill total.
 - AI reads numbers only. Splitting is the pure `splitter`, bill edits go through the pure `reconcile`; the Manager confirms every amount.
@@ -38,7 +38,7 @@ Firebase CLI is a pinned dev dependency (`npx firebase …`), not global. Local 
 - End-to-end check: after `seed:demo`, `node functions/scripts/e2e.mjs` calls the real callables as the demo users (bills: post → paid → edit with conflicts → settle, delete, two open bills; chores: cover, flag → uphold, undo; Zalo linking; permissions). One line per check.
 - Functions: `cd functions && npm run build` / `npm test` (vitest) / `npm run typecheck`
 - Security rules tests: with emulators running, `cd firebase/tests && npm test`; otherwise `npm run test:rules` from root (starts its own emulators). Any rule change needs a test.
-- Zalo bot: `ZALO_BOT_TOKEN` and `ZALO_GROUP_ID` (the test group) live in `.env`. API base `https://bot-api.zaloplatforms.com/bot<token>/<method>`. Locally, `npm run bot:poll` (M3) long-polls `getUpdates` into the webhook handler; deployed, `setWebhook` points at `zaloWebhook`.
+- Zalo bot: `ZALO_BOT_TOKEN`, `ZALO_GROUP_ID` (the test group) and `ZALO_WEBHOOK_SECRET` live in `.env`; `npm run emulators` copies the Zalo ones into `functions/.secret.local` (git-ignored) for `defineSecret`. API base `https://bot-api.zaloplatforms.com/bot<token>/<method>`. Locally, run `npm run bot:poll` (emulators running, after `seed:demo`): it long-polls `getUpdates` into the same handler as the deployed `zaloWebhook` and replies in the real group. `npm run zalo:link` lists senders waiting to be linked; `npm run zalo:link -- <uid> <n>` links one as the Manager (until the app screen exists). To test alone, `npm run bot:as -- nhat "flag trash"` sends a fake message as that member through the same handler; the group sees a `🧪 Nhat: …` line, then the bot's reply. Unlinked members get a fake `test-<uid>` Zalo id. Chores until the app screen exists: `npm run chore -- list | add | remove | daily | deadlines` (usage at the top of `functions/scripts/chore.mjs`); `daily`/`deadlines` run the scheduled jobs now. Without a token, bot messages are only logged.
 - Old Flutter app (until M4): `cd app && flutter run -d chrome` (or `-d web-server --web-port 8081`) / `flutter test` / `flutter analyze`. Flutter SDK is at `~/development/flutter/bin` (add to PATH). Talks to the emulators by default; `--dart-define=USE_EMULATORS=false` for a real project.
 
 ## Gotchas

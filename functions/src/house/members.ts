@@ -50,14 +50,24 @@ export async function linkZalo(actor: Actor, input: LinkZaloInput): Promise<void
   const house = houseRef(actor.houseId);
 
   await db().runTransaction(async (tx) => {
-    const target = await tx.get(house.collection("members").doc(String(input.uid)));
-    if (!target.exists) throw new OpError("not-found", "That person isn't in the house.");
-    const taken = await tx.get(house.collection("members").where("zaloUserId", "==", zaloUserId).limit(1));
-    if (!taken.empty && taken.docs[0].id !== target.id) {
-      throw new OpError("already-exists", `That Zalo account is already linked to ${taken.docs[0].get("nickname")}.`);
+    const all = await tx.get(house.collection("members"));
+    const target = all.docs.find((d) => d.id === String(input.uid));
+    if (!target) throw new OpError("not-found", "That person isn't in the house.");
+    const taken = all.docs.find((d) => d.get("zaloUserId") === zaloUserId);
+    if (taken && taken.id !== target.id) {
+      throw new OpError("already-exists", `That Zalo account is already linked to ${taken.get("nickname")}.`);
     }
-    tx.update(target.ref, { zaloUserId });
-    tx.delete(house.collection("zaloUnknown").doc(zaloUserId));
+    // The Manager's link also adds their Zalo name for "ok @Name", unless that
+    // name already belongs to someone else (the Manager can edit it later).
+    const unknown = await tx.get(house.collection("zaloUnknown").doc(zaloUserId));
+    const zaloName = unknown.exists ? (unknown.get("displayName") as string) : null;
+    const mine = target.get("mentionNames") as string[];
+    const used = new Set(all.docs.filter((d) => d.id !== target.id)
+      .flatMap((d) => [d.get("nickname") as string, ...(d.get("mentionNames") as string[])]).map(normalizeName));
+    const addName = zaloName && !used.has(normalizeName(zaloName)) &&
+      !mine.map(normalizeName).includes(normalizeName(zaloName)) && mine.length < MAX_MENTION_NAMES;
+    tx.update(target.ref, { zaloUserId, ...(addName ? { mentionNames: [...mine, zaloName] } : {}) });
+    tx.delete(unknown.ref);
   });
 }
 

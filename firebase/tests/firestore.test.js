@@ -40,7 +40,9 @@ describe("house settings (invariant 2)", () => {
   it("Manager edits the name, QR and settings", async () => {
     const db = as(env, MANAGER);
     await assertSucceeds(updateDoc(doc(db, h()), { name: "New name" }));
-    await assertSucceeds(updateDoc(doc(db, h()), { qrImageUrl: "https://example.test/qr.png" }));
+    await assertSucceeds(updateDoc(doc(db, h()), { qrImagePath: `houses/${HOUSE}/qr/qr.png` }));
+    await assertFails(updateDoc(doc(db, h()), { qrImagePath: "houses/house2/qr/qr.png" }));
+    await assertFails(updateDoc(doc(db, h()), { qrImagePath: "https://example.test/qr.png" }));
     await assertSucceeds(updateDoc(doc(db, h()), { settings: { ...SETTINGS, billDeadlineDay: 31, billDeadlineTime: "09:30" } }));
   });
 

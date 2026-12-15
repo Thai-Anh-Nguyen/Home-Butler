@@ -63,9 +63,11 @@ service cloud.firestore {
       // Manager edits house settings. Ownership, the Zalo group link and the
       // bill counter never change from the client.
       allow update: if isManager(houseId)
-        && onlyChanges(['name', 'qrImageUrl', 'inviteCode', 'settings'])
+        && onlyChanges(['name', 'qrImagePath', 'inviteCode', 'settings'])
         && text(request.resource.data.name, 60)
-        && validSettings(request.resource.data.settings);
+        && validSettings(request.resource.data.settings)
+        && (request.resource.data.qrImagePath == null
+            || request.resource.data.qrImagePath.matches('houses/' + houseId + '/qr/[^/]+'));
 
       match /members/{uid} {
         allow read: if isMember(houseId);

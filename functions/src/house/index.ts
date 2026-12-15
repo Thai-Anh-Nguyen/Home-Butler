@@ -67,7 +67,7 @@ export const createHouse = onCall(async (req) => {
       name,
       managerId: uid,
       inviteCode: newInviteCode(),
-      qrImageUrl: null,
+      qrImagePath: null,
       zaloGroupId: null,
       settings: { ...DEFAULT_SETTINGS },
       nextBillNo: 1,

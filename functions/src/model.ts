@@ -48,7 +48,8 @@ export interface HouseDoc {
   name: string;
   managerId: string;
   inviteCode: string;
-  qrImageUrl: string | null;
+  /** Storage path of the payee's QR image (houses/{h}/qr/…). */
+  qrImagePath: string | null;
   /** Set by a Manager-only callable together with zaloGroups/{id}. */
   zaloGroupId: string | null;
   settings: HouseSettings;
